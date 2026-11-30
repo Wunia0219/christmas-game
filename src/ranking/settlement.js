@@ -1,11 +1,11 @@
+import { END_MESSAGES } from '../game/constants.js';
+import { reducedMotion } from '../shared/motion.js';
 import { formatScore } from './leaderboard.js';
-import { playScoreChime } from './music.js';
+import { playScoreChime } from '../shared/music.js';
 
 const panel = document.getElementById('settlement');
 const canvas = document.getElementById('settlement-scene');
 const announcement = document.getElementById('settlement-announcement');
-const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
-const reasons = { lost: '遊戲結束', 'time-up': '時間到', won: '全數通關' };
 const transferStarts = 750;
 const transferDuration = 1600;
 const scoreLands = transferStarts + transferDuration;
@@ -71,7 +71,6 @@ function drawBoard(ctx) {
   ctx.roundRect(19, 14, 522, 380, 5);
   ctx.stroke();
 
-  // Stepped silhouette and three bands of gold mirror the lobby trophy.
   ctx.fillStyle = '#ffe4a3';
   ctx.fillRect(48, 32, 16, 4);
   ctx.fillRect(43, 36, 26, 6);
@@ -133,7 +132,7 @@ function drawSettlementBoard(ctx, result, phase, elapsed, reduced) {
   const flash = score && !reduced ? Math.sin(Math.PI * progress(t, scoreLands, 380)) : 0;
   ctx.globalAlpha = entrance;
   text(ctx, '排行榜', 81, 44, 29, cream, 'left');
-  text(ctx, reasons[phase], 518, 44, 15, '#d1c7b6', 'right');
+  text(ctx, END_MESSAGES[phase], 518, 44, 15, '#d1c7b6', 'right');
 
   const inset = ctx.createRadialGradient(280, 107, 6, 280, 107, 234);
   inset.addColorStop(0, '#35291f');
@@ -156,8 +155,7 @@ function drawSettlementBoard(ctx, result, phase, elapsed, reduced) {
   text(ctx, '名次', 75, 182, 15, '#d1c7b6');
   text(ctx, '玩家', 119, 182, 15, '#d1c7b6', 'left');
   text(ctx, '累積分數', 493, 182, 15, '#d1c7b6', 'right');
-  // The viewport follows the player across the real standings, leaving one row
-  // of screen travel for the highlighted card regardless of the distance climbed.
+  // 視窗捲過途中名次，玩家名牌只移動一列。
   const step = 54, center = 280;
   const direction = Math.sign(change);
   const playerPosition = previous.rank - change * move;
@@ -208,7 +206,7 @@ export async function showSettlement(result, phase, signal, onReturnSoon) {
   const reduced = reducedMotion.matches;
   panel.hidden = false;
   panel.focus({ preventScroll: true });
-  announcement.textContent = reasons[phase] + '。本局加 ' + formatScore(result.score) +
+  announcement.textContent = END_MESSAGES[phase] + '。本局加 ' + formatScore(result.score) +
     ' 分，累計 ' + formatScore(result.current.score) + ' 分，目前第 ' + result.current.rank + ' 名。';
   const ctx = canvas.getContext('2d');
   const start = performance.now();
@@ -229,7 +227,7 @@ export async function showSettlement(result, phase, signal, onReturnSoon) {
         canvas.width = width; canvas.height = height;
       }
       const elapsed = now - start;
-      // Frame bounds within the 560 × 416 composition, including its shadow.
+      // 從 560 × 416 畫布裁出含陰影的外框。
       ctx.setTransform(width / 536, 0, 0, height / 398, -12 * width / 536, -7 * height / 398);
       ctx.clearRect(12, 7, 536, 398);
       ctx.save();

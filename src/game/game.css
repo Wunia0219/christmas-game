@@ -1,55 +1,3 @@
-@font-face {
-  font-family: 'Space Mono';
-  src: url('../vendor/space-mono.woff2') format('woff2');
-  font-weight: 400;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: 'Archivo Black';
-  src: url('../vendor/archivo-black.woff2') format('woff2');
-  font-weight: 400;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: 'Space Mono';
-  src: url('../vendor/space-mono-bold.woff2') format('woff2');
-  font-weight: 700;
-  font-display: swap;
-}
-
-:root {
-  color-scheme: dark;
-  font-family: 'Microsoft JhengHei', 'PingFang TC', system-ui, sans-serif;
-  color: #f0f3fc;
-  background: #ecdec7;
-  font-synthesis: none;
-  --paper: #f0f3fc;
-  --muted: #adb9cf;
-  --surface: #192336;
-  --line: #34425d;
-  --frame-ink: #442e39;
-  --frame-muted: #715044;
-  --frame-accent: #713d4b;
-  --mono: 'Space Mono', monospace;
-}
-
-*, *::before, *::after { box-sizing: border-box; }
-html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
-body {
-  margin: 0;
-  background:
-    radial-gradient(circle at 1px 1px, #81604816 0 1px, transparent 1.35px) 0 0 / 7px 7px,
-    radial-gradient(ellipse at 45% -18%, #fff4df 0, transparent 65%),
-    linear-gradient(150deg, #eee1ca, #dcc2a9);
-}
-h1, h2, h3, p, dl, dd { margin: 0; }
-[hidden] { display: none !important; }
-
-:is(#lobby-view, #game-view) :focus { outline: none; }
-:is(#lobby-view, #game-view) :is(button, a, input) { -webkit-tap-highlight-color: transparent; }
-
 .game-shell {
   --side-gutter: max(10px, calc(2.7vw + clamp(0px, 7dvh - 49px, 34px)));
   --end-gutter: max(9px, 1.4dvh);
@@ -171,7 +119,7 @@ h1, h2, h3, p, dl, dd { margin: 0; }
   inset: auto 0 0;
   height: min(100%, 66.667cqw);
   content: '';
-  background: url('../assets/christmas-forest.webp') center bottom / 100% auto no-repeat;
+  background: url('../../assets/backgrounds/christmas-forest.webp') center bottom / 100% auto no-repeat;
   image-rendering: pixelated;
   mask-image: linear-gradient(transparent, #000 min(40px, 15%));
   pointer-events: none;
@@ -284,67 +232,6 @@ h1, h2, h3, p, dl, dd { margin: 0; }
 }
 .overlay p { font: 700 .8rem/1.2 var(--mono); color: #e2d0ae; }
 .overlay .bonus-score { color: var(--field-gold); }
-
-.settlement {
-  position: absolute;
-  z-index: 6;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  background: linear-gradient(#08182945, #08182945),
-    #0d2235 url('../assets/lobby-dongshi-winter.webp') center bottom / cover no-repeat;
-  outline: none;
-}
-#settlement-scene {
-  display: block;
-  width: min(95.714cqw, 128.846cqh);
-  height: auto;
-  aspect-ratio: 536 / 398;
-}
-
-/* Only the automatic trip home shares the two leaderboard frames. */
-@media (min-width: 781px) and (prefers-reduced-motion: no-preference) {
-  .returning-from-settlement :is(#settlement-scene, .lobby-leaderboard) {
-    view-transition-name: christmas-leaderboard;
-  }
-}
-.returning-from-settlement::view-transition-group(*) {
-  animation-duration: 620ms;
-  animation-timing-function: cubic-bezier(.35, 0, .2, 1);
-}
-.returning-from-settlement::view-transition-old(*),
-.returning-from-settlement::view-transition-new(*) { animation-duration: 520ms; }
-.returning-from-settlement::view-transition-old(christmas-leaderboard),
-.returning-from-settlement::view-transition-new(christmas-leaderboard) {
-  height: 100%;
-  object-fit: cover;
-  object-position: left top;
-}
-@media (max-width: 780px) and (prefers-reduced-motion: no-preference) {
-  .returning-from-settlement::view-transition {
-    background: #0d2235 url('../assets/lobby-dongshi-winter.webp') center bottom / cover;
-  }
-  .returning-from-settlement::view-transition-old(root) {
-    animation: board-to-winter 540ms ease-out both;
-  }
-  .returning-from-settlement::view-transition-new(root) {
-    animation: winter-to-lobby 540ms ease-in-out both;
-  }
-}
-@keyframes board-to-winter { 0% { opacity: 1; } 48%, 100% { opacity: 0; } }
-@keyframes winter-to-lobby { 0%, 40% { opacity: 0; } 100% { opacity: 1; } }
-@media (prefers-reduced-motion: reduce) {
-  .returning-from-settlement::view-transition-group(*),
-  .returning-from-settlement::view-transition-old(*),
-  .returning-from-settlement::view-transition-new(*) { animation-duration: 150ms; }
-}
-.return-winter {
-  position: fixed;
-  inset: 0;
-  z-index: 8;
-  pointer-events: none;
-  background: #0d2235 url('../assets/lobby-dongshi-winter.webp') center bottom / cover;
-}
 
 .button.primary-button {
   pointer-events: auto;

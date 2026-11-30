@@ -6,11 +6,13 @@
     <meta name="theme-color" content="#0d2235" />
     <meta name="description" content="東勢長頸鹿美語的聖誕打磚塊遊戲大廳。" />
     <title>聖誕打磚塊大廳 | 東勢長頸鹿美語</title>
-    <link rel="stylesheet" href="./src/style.css" />
-    <link rel="stylesheet" href="./src/lobby.css" />
-    <link rel="stylesheet" href="./src/intro.css" />
+    <link rel="stylesheet" href="./src/base.css" />
+    <link rel="stylesheet" href="./src/game/game.css" />
+    <link rel="stylesheet" href="./src/ranking/settlement.css" />
+    <link rel="stylesheet" href="./src/lobby/lobby.css" />
+    <link rel="stylesheet" href="./src/intro/intro.css" />
     <link rel="preload" href="./assets/sprites/intro-gift-unwrapping.webp" as="image" fetchpriority="low" />
-    <link rel="preload" href="./assets/intro-gift-room.webp" as="image" fetchpriority="low" />
+    <link rel="preload" href="./assets/backgrounds/intro-gift-room.webp" as="image" fetchpriority="low" />
     <script type="importmap">
       { "imports": { "pixi.js": "./vendor/pixi.mjs" } }
     </script>
@@ -146,9 +148,7 @@
             <div class="overlay" id="overlay">
               <div class="overlay-content">
                 <h2 id="message"></h2>
-                <p id="detail" hidden></p>
                 <p id="level-bonus" class="bonus-score" hidden></p>
-                <p id="time-bonus" class="bonus-score" hidden></p>
                 <button class="button primary-button" id="action" type="button" disabled>
                   <span id="action-label">載入中</span>
                 </button>
@@ -197,6 +197,6 @@
 
     <audio id="background-music" preload="auto" loop hidden></audio>
     <script type="module" src="./src/app.js"></script>
-    <script type="module" src="./src/lobby-snow.js"></script>
+    <script type="module" src="./src/lobby/snow.js"></script>
   </body>
 </html>

@@ -1,8 +1,12 @@
 @font-face {
   font-family: 'Cubic 11';
-  src: url('../vendor/cubic-11.woff2') format('woff2');
+  src: url('../../assets/fonts/cubic-11.woff2') format('woff2');
   font-weight: 400;
   font-display: swap;
+}
+
+:root {
+  --winter-scene: url('../../assets/backgrounds/lobby-dongshi-winter.webp');
 }
 
 .lobby-page {
@@ -33,7 +37,7 @@
   pointer-events: none;
   background:
     linear-gradient(#08182914, #08182928 66%, transparent),
-    #0d2235 url('../assets/lobby-dongshi-winter.webp') var(--scene-position) / cover no-repeat;
+    #0d2235 var(--winter-scene) var(--scene-position) / cover no-repeat;
   image-rendering: pixelated;
 }
 
@@ -387,7 +391,7 @@
 }
 
 .leaderboard-scroll {
-  /* Let the shared grid row size the ranking window instead of its list length. */
+  /* 排行榜高度跟隨同列卡片。 */
   contain: size;
   overflow: clip;
 }

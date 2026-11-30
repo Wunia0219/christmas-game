@@ -40,7 +40,7 @@ export function bindFullscreen(trigger, { announcement, mouseFocusTarget } = {})
       return;
     }
     press = undefined;
-    // Release supplies the activation needed by touch browsers.
+    // 觸控瀏覽器在放開時才允許全螢幕。
     if (event.timeStamp - lastTap <= tapWindowMs) void toggleFullscreen();
     else lastTap = event.timeStamp;
   });
@@ -58,7 +58,7 @@ export function bindFullscreen(trigger, { announcement, mouseFocusTarget } = {})
     if (event.key === 'Enter' && event.repeat) event.preventDefault();
   });
   trigger.addEventListener('click', (event) => {
-    // Native keyboard and assistive-technology activation uses a click without a pointer.
+    // 鍵盤與輔具會觸發無指標的 click。
     if (event.detail === 0 && !event.pointerType) void toggleFullscreen();
   });
   document.addEventListener('fullscreenchange', () => {

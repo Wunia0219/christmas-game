@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createLeaderboardStore } from '../src/leaderboard.js';
+import { createLeaderboardStore } from '../src/ranking/leaderboard.js';
 
 function memoryStorage() {
   const values = new Map();

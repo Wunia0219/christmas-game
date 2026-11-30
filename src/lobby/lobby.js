@@ -1,4 +1,5 @@
-import { formatScore, leaderboard } from './leaderboard.js';
+import { reducedMotion } from '../shared/motion.js';
+import { formatScore, isPlayerPhone, leaderboard } from '../ranking/leaderboard.js';
 
 const phone = document.getElementById('player-phone');
 const phoneDialog = document.getElementById('phone-dialog');
@@ -8,7 +9,6 @@ const phoneViewport = window.visualViewport;
 const defaultPhoneHint = phoneHint.textContent;
 const phoneDigits = (value) => value.normalize('NFKC').replace(/\D/g, '');
 const formatPhoneDigits = (digits) => [digits.slice(0, 2), digits.slice(2, 5), digits.slice(5, 8)].filter(Boolean).join('-');
-const fullPhonePattern = /^09\d{8}$/;
 let confirmedPhone = '';
 let onPhoneConfirmed;
 
@@ -49,7 +49,7 @@ export function openPhoneDialog(onConfirmed) {
   phoneHint.textContent = onConfirmed ? '請先填寫手機號碼，再開始遊戲。' : defaultPhoneHint;
   phoneDialog.showModal();
   placePhoneDialog();
-  // Keep focus in the tap handler so mobile browsers can open the keyboard.
+  // 在點擊事件內聚焦才能叫出手機鍵盤。
   phone.focus({ preventScroll: true });
 }
 
@@ -87,8 +87,8 @@ phone.form.addEventListener('submit', (event) => {
 function formatPhoneSuffix() {
   const { value, selectionStart } = phone;
   const enteredDigits = phoneDigits(value);
-  const prefixLength = fullPhonePattern.test(enteredDigits) ? 2 : 0;
-  // While a full mobile number is being typed, allow the extra digits to reach the formatter.
+  const prefixLength = isPlayerPhone(enteredDigits) ? 2 : 0;
+  // 保留開頭 09，等十碼輸完再移除。
   const digits = enteredDigits.slice(prefixLength, enteredDigits.startsWith('09') ? 10 : 8);
   const formatted = formatPhoneDigits(digits) + digits.slice(8);
   if (value === formatted) return;
@@ -109,7 +109,7 @@ phone.addEventListener('beforeinput', (event) => {
   const { value, selectionStart, selectionEnd } = phone;
   if (!event.cancelable || event.isComposing || selectionStart !== selectionEnd) return;
 
-  // Treat generated dashes as part of the adjacent digit when deleting.
+  // 刪除時跳過自動插入的連字號。
   if (event.inputType === 'deleteContentBackward' && value[selectionStart - 1] === '-') {
     phone.setSelectionRange(selectionStart - 2, selectionStart);
   } else if (event.inputType === 'deleteContentForward' && value[selectionStart] === '-') {
@@ -121,7 +121,7 @@ phone.addEventListener('paste', (event) => {
   if (!event.clipboardData) return;
   event.preventDefault();
   const digits = phoneDigits(event.clipboardData.getData('text/plain'));
-  if (fullPhonePattern.test(digits)) {
+  if (isPlayerPhone(digits)) {
     phone.setRangeText(digits.slice(2), 0, phone.value.length, 'end');
   } else if (digits) {
     phone.setRangeText(digits, phone.selectionStart, phone.selectionEnd, 'end');
@@ -134,8 +134,7 @@ const table = scrollWindow.firstElementChild;
 const rows = table.tBodies[0];
 const firstScore = document.getElementById('leaderboard-first-score');
 const firstPlayer = document.getElementById('leaderboard-first-player');
-const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
-const scrollSpeed = 22; // Pixels per second.
+const scrollPixelsPerSecond = 22;
 const topPauseMs = 500;
 const bottomPauseMs = 2000;
 
@@ -178,12 +177,11 @@ function syncLeaderboardScroll() {
   if (distance !== animatedDistance) {
     animation?.cancel();
     animatedDistance = distance;
-    const travelMs = distance * 1000 / scrollSpeed;
+    const travelMs = distance * 1000 / scrollPixelsPerSecond;
     const bottomStart = topPauseMs + travelMs;
     const duration = bottomStart + bottomPauseMs;
     const top = 'translateY(0px)';
     const bottom = `translateY(${-distance}px)`;
-    // Move the rows under the fixed labels without creating a user-scrollable area.
     animation = rows.animate([
       { transform: top, offset: 0 },
       { transform: top, offset: topPauseMs / duration },
@@ -206,5 +204,4 @@ const leaderboardResize = new ResizeObserver(syncLeaderboardScroll);
 leaderboardResize.observe(scrollWindow);
 leaderboardResize.observe(table.tHead);
 leaderboardResize.observe(rows);
-renderLeaderboard();
 syncLeaderboardScroll();

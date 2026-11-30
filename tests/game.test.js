@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { BALL_RADIUS, BARRIER, BRICK, BUFFS, BUFF_DURATION, CANNON, DROP_RADIUS, Game, GUARD, HEIGHT, LAUNCH_COUNTDOWN_SECONDS, LEVEL_NAMES, LEVELS, LIVES, PADDLE, ROUND_SECONDS, SHRINK_DURATION, TIME_BONUS_RATE, TNT, WIDTH } from '../src/game.js';
+import { BALL_RADIUS, BARRIER, BRICK, BUFFS, BUFF_DURATION, CANNON, DROP_RADIUS, GUARD, HEIGHT, LAUNCH_COUNTDOWN_SECONDS, LIVES, PADDLE, ROUND_SECONDS, SHRINK_DURATION, TIME_BONUS_RATE, TNT, WIDTH } from '../src/game/constants.js';
+import { Game } from '../src/game/game.js';
+import { LEVEL_NAMES, LEVELS } from '../src/game/levels.js';
 
 const levelBrickCounts = [54, 63, 71];
 const levelClearBonuses = [1000, 1500, 2000];
@@ -453,8 +455,8 @@ test('a moving paddle can still catch a ball it overlaps at the start of a step'
 
 test('paddle grace ends when too much time or distance has passed', () => {
   const cases = [
-    { vy: 150, delay: 0.06 }, // Beyond the time limit while still within reach vertically.
-    { vy: 570, delay: 0.038 }, // Beyond the depth limit while still within the time window.
+    { vy: 150, delay: 0.06 }, // 深度可接，時間已超限。
+    { vy: 570, delay: 0.038 }, // 時間可接，深度已超限。
   ];
   for (const { vy, delay } of cases) {
     const game = startGame();

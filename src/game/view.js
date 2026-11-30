@@ -1,5 +1,8 @@
+import { reducedMotion } from '../shared/motion.js';
 import { Application, Container, Graphics } from 'pixi.js';
-import { BALL_RADIUS, BARRIER, CANNON, Game, GUARD, HEIGHT, PADDLE, TIME_BONUS_RATE, TNT, WIDTH } from './game.js';
+import { BALL_RADIUS, BARRIER, CANNON, END_MESSAGES, GUARD, HEIGHT, PADDLE, TIME_BONUS_RATE, TNT, WIDTH } from './constants.js';
+import { Game } from './game.js';
+import { playLaunchSound, playSound } from './sound.js';
 import { assist, bonusBallColor, brickColor, drawBall, drawBrick, drawDrop, drawGiftSparkles, drawHardCrack, drawPaddleImpact, drawRail, drawShot, drawSpark, loadGameTextures, makeCannon, makePaddle } from './art.js';
 import { drawScore } from './score-art.js';
 
@@ -17,7 +20,6 @@ const clockPixels = byId('time-pixels');
 const launchCountdown = byId('launch-countdown');
 const countdownPixels = byId('countdown-pixels');
 const levelBonus = byId('level-bonus');
-const timeBonus = byId('time-bonus');
 const scorePopups = byId('score-popups');
 const lives = byId('lives');
 const lifeLossFlash = byId('life-loss-flash');
@@ -33,11 +35,9 @@ const ballFlashDuration = 0.26;
 const paddleImpactDuration = 0.11;
 const multiballScoreLift = 34;
 const buffNames = { wide: '球拍加長', guards: '底線保護', cannons: '雙側砲台' };
-const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const number = (value, digits) => String(value).padStart(digits, '0');
 
 function pulseStrength(progress) {
-  // The quadratic phase shortens each successive pulse.
   const cycles = progress * (1.2 + 1.8 * progress);
   return (1 - Math.cos(cycles * 2 * Math.PI)) / 2;
 }
@@ -53,95 +53,7 @@ const screens = {
   'life-loss': { status: '漏接' },
   serve: { title: '再發一球', button: '發球 ↑' },
   'level-clear': { status: '關卡完成', title: '關卡完成！', button: '下一關' },
-  lost: { status: '遊戲結束', title: '遊戲結束', button: '再玩一次' },
-  'time-up': { status: '時間到', title: '時間到！', button: '再玩一次' },
-  won: { status: '全數通關', title: '全數通關！', button: '再玩一次' },
 };
-const settledPhases = new Set(['lost', 'time-up', 'won']);
-
-const tones = {
-  launch: [440, 600, 0.09],
-  wall: [190, 160, 0.045],
-  paddle: [460, 350, 0.048],
-  brick: [680, 930, 0.065],
-  'brick-damage': [310, 180, 0.085],
-  'brick-reveal': [520, 780, 0.085],
-  'tnt-armed': [390, 620, 0.13],
-  'tnt-explode': [118, 43, 0.32],
-  'shield-break': [450, 275, 0.085],
-  'barrier-raise': [235, 345, 0.15],
-  'barrier-hit': [300, 200, 0.09],
-  shrink: [420, 240, 0.15],
-  'extra-ball': [580, 1030, 0.15],
-  buff: [750, 1250, 0.18],
-  guard: [380, 690, 0.12],
-  clear: [430, 1050, 0.28],
-  miss: [270, 100, 0.23],
-};
-
-let audio;
-let explosionNoise;
-let lastExplosionAt = -Infinity;
-
-async function playLaunchSound() {
-  const Audio = window.AudioContext || window.webkitAudioContext;
-  if (!Audio) return;
-  try {
-    // A countdown can launch after the original user gesture.
-    audio ??= new Audio();
-    if (audio.state !== 'running') await audio.resume();
-    playSound('launch');
-  } catch { /* Gameplay can continue if audio is unavailable. */ }
-}
-
-function playExplosionNoise(now) {
-  const duration = 0.26;
-  if (!explosionNoise) {
-    explosionNoise = audio.createBuffer(1, Math.ceil(audio.sampleRate * duration), audio.sampleRate);
-    const samples = explosionNoise.getChannelData(0);
-    for (let index = 0; index < samples.length; index += 1) {
-      samples[index] = Math.random() * 2 - 1;
-    }
-  }
-  const noise = audio.createBufferSource();
-  noise.buffer = explosionNoise;
-  const filter = audio.createBiquadFilter();
-  filter.type = 'lowpass';
-  filter.frequency.setValueAtTime(540, now);
-  filter.frequency.exponentialRampToValueAtTime(110, now + duration);
-  const gain = audio.createGain();
-  gain.gain.setValueAtTime(0.0001, now);
-  gain.gain.exponentialRampToValueAtTime(0.65, now + 0.01);
-  gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
-  noise.connect(filter).connect(gain).connect(audio.destination);
-  noise.start(now);
-}
-
-function playSound(event) {
-  const effect = tones[event];
-  if (!effect || audio?.state !== 'running') return;
-  const [start, end, duration] = effect;
-  const now = audio.currentTime;
-  const explosion = event === 'tnt-explode';
-  const hardHit = event === 'brick-damage';
-  // Keep a cluster of simultaneous brick hits from drowning out the blast.
-  if ((explosion || event === 'brick') && now - lastExplosionAt < 0.055) return;
-  if (explosion) {
-    lastExplosionAt = now;
-    playExplosionNoise(now);
-  }
-  const tone = audio.createOscillator();
-  const gain = audio.createGain();
-  tone.type = hardHit ? 'square' : 'triangle';
-  tone.frequency.setValueAtTime(start, now);
-  tone.frequency.exponentialRampToValueAtTime(end, now + duration);
-  gain.gain.setValueAtTime(0.0001, now);
-  gain.gain.exponentialRampToValueAtTime(explosion ? 0.25 : hardHit ? 0.065 : 0.12, now + 0.008);
-  gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
-  tone.connect(gain).connect(audio.destination);
-  tone.start(now);
-  tone.stop(now + duration);
-}
 
 function showScorePopup({ width, height }, points, x, y) {
   const popup = document.createElement('canvas');
@@ -174,7 +86,7 @@ function burstShield(sparks, brick) {
   }
 }
 
-export async function initGame({ onRunStart, onRunEnd } = {}) {
+export async function initGame({ onRunStart, onRunEnd }) {
   const app = new Application();
   await app.init({
     width: WIDTH,
@@ -201,6 +113,7 @@ export async function initGame({ onRunStart, onRunEnd } = {}) {
   app.stage.addChild(bricks, trail, particles, dropSparkles, powerUps, paddle, leftCannon, rightCannon, paddleStars, balls);
 
   let brickViews = new Map();
+  let tntBricks = [];
   let sparks = [];
   let blasts = [];
   let durabilityFlashes = [];
@@ -335,6 +248,7 @@ export async function initGame({ onRunStart, onRunEnd } = {}) {
     if (displayedBricks !== game.bricks) {
       for (const old of bricks.removeChildren()) old.destroy();
       brickViews = new Map(game.bricks.map((brick) => [brick, bricks.addChild(drawBrick(brick, textures))]));
+      tntBricks = game.bricks.filter((brick) => brick.kind === 'tnt');
       sparks = [];
       blasts = [];
       durabilityFlashes = [];
@@ -374,7 +288,7 @@ export async function initGame({ onRunStart, onRunEnd } = {}) {
       lifeLoss = undefined;
       lifeLossFlash.hidden = true;
     }
-    const settling = onRunEnd && settledPhases.has(game.phase);
+    const settling = Object.hasOwn(END_MESSAGES, game.phase);
     if (settling && !reportedRunEnd) {
       reportedRunEnd = true;
       onRunEnd({ phase: game.phase, score: game.score });
@@ -394,6 +308,7 @@ export async function initGame({ onRunStart, onRunEnd } = {}) {
     displayedPhase = phase;
     frame.dataset.phase = phase;
     if (phase === 'serve') announcement.textContent = `剩下 ${game.lives} 條命。等待發球，計時暫停。`;
+    else if (settling) announcement.textContent = END_MESSAGES[game.phase];
     else if (screen) announcement.textContent = screen.status;
     launchCountdown.hidden = phase !== 'countdown';
     overlay.hidden = settling || !screen?.button;
@@ -401,13 +316,8 @@ export async function initGame({ onRunStart, onRunEnd } = {}) {
     pointerX = undefined;
     byId('message').textContent = screen.title;
     byId('action-label').textContent = screen.button;
-    const detail = byId('detail');
-    detail.hidden = phase !== 'won' && phase !== 'lost' && phase !== 'time-up';
-    detail.textContent = detail.hidden ? '' : `最終分數 ${game.score.toLocaleString('zh-TW')}`;
-    levelBonus.hidden = phase !== 'level-clear' && phase !== 'won';
+    levelBonus.hidden = phase !== 'level-clear';
     levelBonus.textContent = levelBonus.hidden ? '' : `通關獎分 +${game.levelBonus.toLocaleString('zh-TW')} 分`;
-    timeBonus.hidden = !showTimeBonus;
-    timeBonus.textContent = showTimeBonus ? `時間獎分 +${game.timeBonus.toLocaleString('zh-TW')} 分（剩餘 ${bonusSeconds} 秒）` : '';
     if (wasPlaying && document.activeElement === field && document.hasFocus()) {
       actionButton.focus({ preventScroll: true });
     }
@@ -447,10 +357,10 @@ export async function initGame({ onRunStart, onRunEnd } = {}) {
   }
 
   function renderPlayfield() {
-    for (const [brick, view] of brickViews) {
+    for (const brick of tntBricks) {
       if (!brick.active || brick.detonatesAt === undefined) continue;
       const progress = 1 - (brick.detonatesAt - game.playTime) / TNT.delay;
-      view.alpha = reducedMotion.matches ? 0.72 : 1 - 0.45 * pulseStrength(progress);
+      brickViews.get(brick).alpha = reducedMotion.matches ? 0.72 : 1 - 0.45 * pulseStrength(progress);
     }
 
     renderPaddle();
@@ -655,7 +565,7 @@ export async function initGame({ onRunStart, onRunEnd } = {}) {
 
   new ResizeObserver(([{ contentRect: { width, height } }]) => {
     if (!width || !height) return;
-    // Keep one scale for both axes while extending the court to fit the viewport.
+    // 等比縮放，多餘空間延伸為球場。
     const scale = Math.min(width / WIDTH, height / HEIGHT);
     const courtWidth = Math.round(width / scale);
     const courtHeight = Math.round(height / scale);

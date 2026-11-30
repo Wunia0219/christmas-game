@@ -1,44 +1,16 @@
-import { copyFile, mkdir, readFile } from 'node:fs/promises';
+import { copyFile, mkdir, readdir, readFile, unlink } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { extname } from 'node:path';
-import { BRICK_TEXTURES, SPRITE_TEXTURES } from '../src/game.js';
 
 const root = new URL('../', import.meta.url);
+const dist = new URL('dist/', root);
 const files = new Map([
   ['index.html', 'index.html'],
   ['game.html', 'index.html'],
-  ['src/lobby.css', 'src/lobby.css'],
-  ['src/intro.css', 'src/intro.css'],
-  ['src/intro.js', 'src/intro.js'],
-  ['src/lobby-snow.js', 'src/lobby-snow.js'],
-  ['src/lobby.js', 'src/lobby.js'],
-  ['src/leaderboard.js', 'src/leaderboard.js'],
-  ['src/settlement.js', 'src/settlement.js'],
-  ['src/app.js', 'src/app.js'],
-  ['src/style.css', 'src/style.css'],
-  ['src/main.js', 'src/main.js'],
-  ['src/fullscreen.js', 'src/fullscreen.js'],
-  ['src/music.js', 'src/music.js'],
-  ['src/game.js', 'src/game.js'],
-  ['src/art.js', 'src/art.js'],
-  ['src/score-art.js', 'src/score-art.js'],
-  ['assets/christmas-forest.webp', 'assets/christmas-forest.webp'],
-  ['assets/lobby-snow.webp', 'assets/lobby-snow.webp'],
-  ['assets/lobby-dongshi-winter.webp', 'assets/lobby-dongshi-winter.webp'],
-  ['assets/intro-gift-room.webp', 'assets/intro-gift-room.webp'],
-  ['assets/sprites/intro-gift-unwrapping.webp', 'assets/sprites/intro-gift-unwrapping.webp'],
-  ['assets/music/10-winter_tale.mp3', 'assets/music/10-winter_tale.mp3'],
-  ['assets/music/8-ringing_of_bells.mp3', 'assets/music/8-ringing_of_bells.mp3'],
-  ['assets/organizations/dongshi-giraffe.webp', 'assets/organizations/dongshi-giraffe.webp'],
-  ['assets/organizations/sfang.webp', 'assets/organizations/sfang.webp'],
-  ['assets/organizations/wuja.webp', 'assets/organizations/wuja.webp'],
-  ...[...Object.values(BRICK_TEXTURES), ...Object.values(SPRITE_TEXTURES)].map((asset) => [asset, asset]),
   ['vendor/pixi.mjs', 'node_modules/pixi.js/dist/pixi.min.mjs'],
   ['vendor/archivo-black.woff2', 'node_modules/@fontsource/archivo-black/files/archivo-black-latin-400-normal.woff2'],
   ['vendor/space-mono.woff2', 'node_modules/@fontsource/space-mono/files/space-mono-latin-400-normal.woff2'],
   ['vendor/space-mono-bold.woff2', 'node_modules/@fontsource/space-mono/files/space-mono-latin-700-normal.woff2'],
-  ['vendor/cubic-11.woff2', 'assets/cubic-11.woff2'],
-  ['vendor/cubic-11-license.txt', 'assets/cubic-11-license.txt'],
   ['vendor/pixi-license.txt', 'node_modules/pixi.js/LICENSE'],
   ['vendor/archivo-black-license.txt', 'node_modules/@fontsource/archivo-black/LICENSE'],
   ['vendor/space-mono-license.txt', 'node_modules/@fontsource/space-mono/LICENSE'],
@@ -55,12 +27,33 @@ const types = {
   '.txt': 'text/plain; charset=utf-8',
 };
 
+async function* walk(base, directory) {
+  const entries = await readdir(new URL(directory, base), { withFileTypes: true });
+  for (const entry of entries) {
+    const path = directory + entry.name;
+    if (entry.isDirectory()) yield* walk(base, path + '/');
+    else if (entry.isFile()) yield path;
+  }
+}
+
+for (const directory of ['src/', 'assets/']) {
+  for await (const path of walk(root, directory)) {
+    if (Object.hasOwn(types, extname(path))) files.set(path, path);
+  }
+}
+
 const [mode, portArgument] = process.argv.slice(2);
 if (mode === 'build') {
   for (const [file, source] of files) {
-    const destination = new URL(`dist/${file}`, root);
+    const destination = new URL(file, dist);
     await mkdir(new URL('.', destination), { recursive: true });
     await copyFile(new URL(source, root), destination);
+  }
+  // 全部複製成功後才清除舊版輸出。
+  for (const directory of ['src/', 'assets/', 'vendor/']) {
+    for await (const path of walk(dist, directory)) {
+      if (!files.has(path) && Object.hasOwn(types, extname(path))) await unlink(new URL(path, dist));
+    }
   }
   console.log('Built dist/');
 } else if (mode === 'dev' || mode === 'preview') {

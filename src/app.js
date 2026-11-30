@@ -1,9 +1,11 @@
-import { bindFullscreen } from './fullscreen.js';
-import { openEntryIntro } from './intro.js';
-import { leaderboard } from './leaderboard.js';
-import { clearPlayerPhone, getPlayerPhone, openPhoneDialog, renderLeaderboard } from './lobby.js';
-import { fadeBackgroundMusic, prepareEntryChime, setBackgroundMusic } from './music.js';
-import { hideSettlement, showSettlement } from './settlement.js';
+import { reducedMotion } from './shared/motion.js';
+import { withStorageLock } from './shared/storage-lock.js';
+import { bindFullscreen } from './shared/fullscreen.js';
+import { openEntryIntro } from './intro/intro.js';
+import { leaderboard } from './ranking/leaderboard.js';
+import { clearPlayerPhone, getPlayerPhone, openPhoneDialog, renderLeaderboard } from './lobby/lobby.js';
+import { fadeBackgroundMusic, prepareEntryChime, setBackgroundMusic } from './shared/music.js';
+import { hideSettlement, showSettlement } from './ranking/settlement.js';
 
 const root = document.documentElement;
 const theme = document.querySelector('meta[name="theme-color"]');
@@ -35,7 +37,7 @@ let entry;
 let activeRun;
 let localPlays = 0;
 
-// A reload starts a new document, even if the URL is a previous game entry.
+// 重新整理遊戲網址時回大廳。
 if (history.state?.enteredGameFromLobby) history.replaceState(null, '');
 
 function readLocalPlays() {
@@ -43,7 +45,7 @@ function readLocalPlays() {
     const savedPlays = Number(localStorage.getItem(playCountKey));
     if (Number.isSafeInteger(savedPlays) && savedPlays >= 0) return Math.max(localPlays, savedPlays);
   } catch {
-    // The page can still count plays when browser storage is unavailable.
+    // 無法讀取時沿用本頁計數。
   }
   return localPlays;
 }
@@ -55,11 +57,10 @@ function recordPlay() {
     try {
       localStorage.setItem(playCountKey, String(localPlays));
     } catch {
-      // Keep the count in memory for this visit.
+      // 寫入失敗時仍保留本頁計數。
     }
   };
-  if (navigator.locks) void navigator.locks.request(playCountKey, increment).catch(increment);
-  else increment();
+  void withStorageLock(playCountKey, increment);
 }
 
 async function settleRun({ phase, score }) {
@@ -68,8 +69,10 @@ async function settleRun({ phase, score }) {
   run.settlement = new AbortController();
   const { signal } = run.settlement;
   const result = await leaderboard.settle(run.phone, score);
-  renderLeaderboard(undefined, signal.aborted ? undefined : run.phone);
-  if (signal.aborted) return;
+  if (signal.aborted) {
+    if (!showingGame) renderLeaderboard();
+    return;
+  }
   await showSettlement(result, phase, signal, () => fadeBackgroundMusic(0));
   if (!signal.aborted) {
     run.returnAfterSettlement = true;
@@ -78,7 +81,7 @@ async function settleRun({ phase, score }) {
 }
 
 function loadGame() {
-  gameLoading ??= import('./main.js')
+  gameLoading ??= import('./game/view.js')
     .then(({ initGame }) => initGame({ onRunStart: recordPlay, onRunEnd: settleRun }))
     .then((controller) => {
       gameController = controller;
@@ -117,11 +120,12 @@ function showCurrentView({ startingGame = false } = {}) {
     gameController?.setActive(true);
   } else {
     const fadeIn = activeRun?.returnAfterSettlement;
+    const standingPhone = fadeIn ? activeRun.phone : undefined;
     activeRun?.settlement?.abort();
     activeRun = undefined;
     hideSettlement();
     gameController?.setActive(false);
-    renderLeaderboard();
+    renderLeaderboard(undefined, standingPhone);
     setBackgroundMusic('./assets/music/10-winter_tale.mp3', fadeIn ? 0 : lobbyVolume);
     if (fadeIn) fadeBackgroundMusic(lobbyVolume);
     if (switching) enterGame.focus({ preventScroll: true });
@@ -151,14 +155,14 @@ async function startGame() {
   gameView.inert = true;
   const current = openEntryIntro({ totalPlays, onGiftOpen: playChime });
   entry = current;
-  // Keep the same fullscreen element alive when changing routes.
+  // 用同一份文件切換畫面，以維持全螢幕。
   history.pushState({ enteredGameFromLobby: true }, '', enterGame.href);
   fadeBackgroundMusic(0.12);
   loadGame();
   await current.held;
   if (entry !== current) return;
 
-  // Reveal the game's loading screen if assets are still arriving so Back stays available.
+  // 素材載入期間也能返回大廳。
   showCurrentView({ startingGame: true });
   await current.reveal();
   if (entry !== current) return;
@@ -198,7 +202,7 @@ async function revealLobby() {
   winter.className = 'return-winter';
   winter.setAttribute('aria-hidden', 'true');
   document.body.append(winter);
-  const duration = matchMedia('(prefers-reduced-motion: reduce)').matches ? 80 : 220;
+  const duration = reducedMotion.matches ? 80 : 220;
   try {
     await winter.animate([{ opacity: 0 }, { opacity: 1 }], duration).finished;
     showCurrentView();

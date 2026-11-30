@@ -1,7 +1,8 @@
+import { reducedMotion } from '../shared/motion.js';
 const canvas = document.getElementById('lobby-snow');
 const context = canvas.getContext('2d');
 
-// Reuse the large flake, small flake, and gold speck from the original wallpaper.
+// 雪花取樣自原始背景。
 const snowSprites = {
   large: { left: 13, top: 15, size: 11 },
   small: { left: 57, top: 60, size: 7 },
@@ -11,12 +12,11 @@ const snowSprites = {
 if (context) {
   const sheet = new Image();
   sheet.addEventListener('load', () => createSnowfall(sheet), { once: true });
-  sheet.src = new URL('../assets/lobby-snow.webp', import.meta.url).href;
+  sheet.src = new URL('../../assets/sprites/lobby-snow.webp', import.meta.url).href;
 }
 
 function createSnowfall(sheet) {
   const lobby = document.getElementById('lobby-view');
-  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
   const flakes = [];
   let width = 0;
   let height = 0;

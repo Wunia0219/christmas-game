@@ -1,5 +1,7 @@
+import { withStorageLock } from '../shared/storage-lock.js';
+
 const storageKey = 'christmas-game:players';
-const phonePattern = /^09\d{8}$/;
+export const isPlayerPhone = (value) => typeof value === 'string' && /^09\d{8}$/.test(value);
 const samplePlayers = [
   ['0906-XXX-916', 18450], ['0912-XXX-280', 15280], ['0935-XXX-462', 12760],
   ['0928-XXX-035', 10320], ['0981-XXX-847', 9840], ['0972-XXX-593', 8960],
@@ -30,11 +32,10 @@ export function createLeaderboardStore(
     try {
       const saved = JSON.parse(storage().getItem(storageKey) ?? '[]');
       if (Array.isArray(saved)) {
-        return saved.filter((player) => player && phonePattern.test(player.phone)
+        return saved.filter((player) => player && isPlayerPhone(player.phone)
           && Number.isSafeInteger(player.score) && player.score >= 0);
       }
     } catch {
-      // Use this visit's data if browser storage cannot be read.
       memoryOnly = true;
     }
     return memoryPlayers;
@@ -54,8 +55,7 @@ export function createLeaderboardStore(
       }
       return result;
     };
-    const lockManager = locks();
-    return lockManager ? lockManager.request(storageKey, commit).catch(commit) : commit();
+    return withStorageLock(storageKey, commit, locks);
   }
 
   function getOrAddPlayer(players, phone) {

@@ -27,10 +27,10 @@ export function prepareEntryChime() {
   const Audio = window.AudioContext || window.webkitAudioContext;
   if (Audio && !music.muted) {
     try {
-      // Unlock the context while the lobby button or phone form still has user activation.
+      // 在使用者操作時解鎖音訊。
       chimeAudio ??= new Audio();
       if (chimeAudio.state !== 'running') void chimeAudio.resume().catch(() => {});
-    } catch { /* The transition works without audio. */ }
+    } catch { /* 無音訊時照常轉場。 */ }
   }
   return () => playNotes(entryNotes);
 }

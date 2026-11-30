@@ -20,7 +20,7 @@
   justify-items: center;
   align-items: safe end;
   padding: max(12px, 4dvh, env(safe-area-inset-top)) 10px;
-  /* Tuck the captions into the transparent space at the top of the sprite. */
+  /* 文字借用影格上方透明區。 */
   padding-block-end: calc(var(--intro-act-bottom) + var(--intro-act-size) - clamp(6px, 1.6dvh, 14px));
   background: #342016;
   animation: intro-appear 160ms ease-out both;
@@ -35,7 +35,7 @@
 .intro-scene::before {
   z-index: -2;
   inset: 0;
-  background: url('../assets/intro-gift-room.webp') var(--intro-backdrop-position, center bottom) / cover no-repeat;
+  background: url('../../assets/backgrounds/intro-gift-room.webp') var(--intro-backdrop-position, center bottom) / cover no-repeat;
 }
 
 .intro-scene::after {
@@ -120,7 +120,7 @@
 }
 
 .intro-act {
-  /* Horizontal anchor of the box within each sprite cell. */
+  /* 禮物盒在影格內的水平錨點。 */
   --intro-box-center: 69%;
   position: absolute;
   left: 50%;
@@ -144,7 +144,7 @@
 .intro-ground {
   position: absolute;
   inset: 0;
-  /* The seated giraffe and the box rest on row 238 of the 256-pixel cell. */
+  /* 256px 影格的地面在第 238 列。 */
   background: radial-gradient(ellipse 43% 6% at 52% 94%, #33180f78, transparent 83%);
 }
 
@@ -162,7 +162,7 @@
 .intro-actor {
   position: absolute;
   inset: 0;
-  background: url('../assets/sprites/intro-gift-unwrapping.webp') 0 0 / 500% 500% no-repeat;
+  background: url('../../assets/sprites/intro-gift-unwrapping.webp') 0 0 / 500% 500% no-repeat;
   filter: drop-shadow(2px 2px 2px #3a1b1559);
 }
 

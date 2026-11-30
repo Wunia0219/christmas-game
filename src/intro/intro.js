@@ -1,3 +1,4 @@
+import { reducedMotion } from '../shared/motion.js';
 const intro = document.getElementById('entry-intro');
 const scene = document.getElementById('intro-scene');
 const header = document.getElementById('intro-header');
@@ -9,7 +10,6 @@ const wash = document.getElementById('intro-warm-wash');
 const playCount = document.getElementById('intro-play-count');
 const increment = document.getElementById('intro-increment');
 const participation = playCount.parentElement;
-const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
 const frameDuration = 1000 / 7;
 const lastFrame = 24;
@@ -28,7 +28,7 @@ function flyFromGift(recipient, source, index) {
   const y = source.top - (target.top + target.height / 2);
   const side = index === 0 ? -1 : 1;
   const lift = Math.min(76, Math.abs(y) * .25);
-  // The left-hand route rises past the giraffe before sweeping across.
+  // 左側飛行路徑要繞過長頸鹿。
   const clearance = side < 0 ? Math.min(56, target.width * .29) : 20;
   const sweepX = side < 0 ? x + clearance * .75 : x * .42 + 15;
   const sweepY = y * (side < 0 ? .21 : .31) - lift * .22;
@@ -84,7 +84,7 @@ export function openEntryIntro({ totalPlays, onGiftOpen }) {
   function showFrame(index) {
     if (frame === index) return;
     frame = index;
-    // Five columns and five rows. Each 25% step moves exactly one cell.
+    // 5 × 5 影格表，每 25% 移一格。
     actor.style.backgroundPosition = [(index % 5) * 25, Math.floor(index / 5) * 25]
       .map((position) => position + '%').join(' ');
     if (index >= openFrame && header.hidden) {

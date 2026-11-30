@@ -1,5 +1,25 @@
 import { Assets, Container, Graphics } from 'pixi.js';
-import { BALL_RADIUS, BRICK_PALETTES, BRICK_TEXTURES, CANNON, DROP_RADIUS, PADDLE, SPRITE_TEXTURES } from './game.js';
+import { BALL_RADIUS, CANNON, DROP_RADIUS, PADDLE } from './constants.js';
+
+const BRICK_PALETTES = {
+  cranberry: { face: 0xad5664, shadow: 0x521e28 },
+  gold: { face: 0xbe8c52, shadow: 0x5b3d20 },
+  almond: { face: 0xb59178, shadow: 0x49321d },
+  terracotta: { face: 0xce7950, shadow: 0x5b2617 },
+  plum: { face: 0xa5738d, shadow: 0x5b3145 },
+  pistachio: { face: 0xafbd78, shadow: 0x424a28 },
+};
+const BRICK_TEXTURES = {
+  cranberry: 'assets/bricks/cranberry-bare.webp',
+  gold: 'assets/bricks/gold-bare.webp',
+  almond: 'assets/bricks/almond-bare.webp',
+  terracotta: 'assets/bricks/terracotta-bare.webp',
+  plum: 'assets/bricks/plum-bare.webp',
+};
+const SPRITE_TEXTURES = {
+  buffMark: 'assets/sprites/buff-mark.webp',
+  mainBall: 'assets/sprites/main-ball.webp',
+};
 
 const ink = 0x111b20;
 const cream = 0xfff2cf;
@@ -7,7 +27,7 @@ const gold = 0xffcb70;
 const burgundy = 0x7b263b;
 const pine = 0x236047;
 export const bonusBallColor = 0xffb36b;
-// Pixi multiplies the tint by the warm white in the shared ball texture.
+// 色調會與球貼圖的暖白底色相乘。
 const bonusBallTint = 0xffc075;
 
 const paddlePalette = { face: 0xba4d53, edge: 0xd99279, shadow: burgundy };
@@ -27,7 +47,7 @@ const hollyPixels = [
 export async function loadGameTextures() {
   const files = [...Object.values(BRICK_TEXTURES), ...Object.values(SPRITE_TEXTURES)].map((path) => ({
     alias: path,
-    src: new URL(`../${path}`, import.meta.url).href,
+    src: new URL(`../../${path}`, import.meta.url).href,
     data: { scaleMode: 'nearest' },
   }));
   try {
@@ -195,7 +215,7 @@ function drawBrickFace(graphic, brick, textures) {
 
   const texture = textures[BRICK_TEXTURES[paint]];
   if (texture) {
-    // Keep the face opaque when a texture has translucent pixels inside the bevel.
+    // 斜角內有半透明像素，需先畫底色。
     graphic.rect(4, 5, width - 8, height - 9).fill(color)
       .rect(0, 0, width, height).fill({ texture });
   } else {
@@ -311,7 +331,6 @@ export function drawGiftSparkles(graphic, x, y, age, reduced) {
     return;
   }
 
-  // Small stars peel away from the box and fade above it as it falls.
   for (const [delay, offset, drift, lift, size, color] of giftSparkles) {
     if (age < delay) continue;
     const progress = ((age - delay) % giftSparkleCycle) / giftSparkleCycle;
@@ -364,7 +383,6 @@ export function drawPaddleImpact(graphic, x, y, progress, reduced) {
   graphic.rect(centerX - 6, top, 13, 2).fill({ color: cream, alpha: coreAlpha });
   if (reduced) return;
 
-  // Begin outside the ball's silhouette and spread out along the paddle.
   const innerGap = BALL_RADIUS + 2;
   const spread = 1 - 0.58 * remaining ** 2;
   const alpha = remaining ** 1.1;
