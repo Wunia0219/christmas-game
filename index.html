@@ -157,19 +157,9 @@
               </div>
             </div>
             <section class="settlement" id="settlement" aria-labelledby="settlement-title" tabindex="-1" hidden>
-              <div class="settlement-card" id="settlement-card">
-                <p class="settlement-reason" id="settlement-reason"></p>
-                <h2 id="settlement-title"></h2>
-                <div class="settlement-stage" id="settlement-score">
-                  <p class="settlement-highlight"><strong id="settlement-points"></strong> 分</p>
-                  <p>累計 <strong id="settlement-total"></strong> 分</p>
-                </div>
-                <div class="settlement-stage" id="settlement-ranking" hidden>
-                  <p class="settlement-positions" id="settlement-positions"></p>
-                  <p class="settlement-return">即將返回大廳</p>
-                </div>
-                <p class="sr-only" id="settlement-announcement" role="status"></p>
-              </div>
+              <h2 class="sr-only" id="settlement-title">本局結算</h2>
+              <canvas id="settlement-scene" aria-hidden="true"></canvas>
+              <p class="sr-only" id="settlement-announcement" role="status"></p>
             </section>
           </div>
         </div>
@@ -185,7 +175,7 @@
         </footer>
       </section>
 
-      <p class="sr-only" id="controls">用方向鍵或滑鼠移動球拍，空白鍵發球。觸控時左右拖曳移動，輕點發球。</p>
+      <p class="sr-only" id="controls">用左右方向鍵、A／D 鍵或滑鼠移動球拍，按上方向鍵發球。觸控時左右拖曳移動，輕點發球。</p>
       <p class="sr-only" id="announcement" role="status"></p>
     </main>
 

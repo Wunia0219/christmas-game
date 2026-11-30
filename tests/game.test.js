@@ -387,7 +387,9 @@ test('the keyboard accelerates, coasts on release, and brakes faster when revers
     game.update(0.025, { direction: 1 });
     assert(game.paddleX > start);
     const firstTravel = game.paddleX - start;
-    game.update(0.075, { direction: 1 });
+    game.update(0.120, { direction: 1 });
+    assert(game.paddleVelocity < game.paddleSpeed);
+    game.update(0.005, { direction: 1 });
     const atTopSpeed = game.paddleX;
     game.update(0.025, { direction: 1 });
     const fullSpeedTravel = game.paddleX - atTopSpeed;

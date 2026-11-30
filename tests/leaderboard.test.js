@@ -36,11 +36,16 @@ test('a new phone starts at zero and settlement adds to its standing across relo
   assert.equal(leadRun.rankings[0].label, '0900-XXX-022');
 });
 
-test('preview settlement leaves the stored standings intact', async () => {
+test('alternating phones keep independent cumulative scores', async () => {
   const storage = memoryStorage();
   const leaderboard = createLeaderboardStore(() => storage, () => undefined);
-  const phone = '0900000033';
-  const preview = await leaderboard.settle(phone, 99999, { preview: true });
-  assert.equal(preview.current.rank, 1);
-  assert.equal(leaderboard.rankings().length, 10);
+  const first = '0900000033';
+  const second = '0900000044';
+  await leaderboard.settle(first, 120);
+  await leaderboard.settle(second, 80);
+  await leaderboard.register(first);
+  const next = await leaderboard.settle(first, 50);
+  assert.equal(next.previous.score, 120);
+  assert.equal(next.current.score, 170);
+  assert.equal(leaderboard.rankings().find(({ phone }) => phone === second).score, 80);
 });

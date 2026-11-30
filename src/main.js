@@ -53,7 +53,7 @@ const screens = {
   ready: { status: '準備就緒' },
   playing: { status: '遊戲進行中' },
   'life-loss': { status: '漏接' },
-  serve: { title: '再發一球', button: '發球' },
+  serve: { title: '再發一球', button: '發球 ↑' },
   'level-clear': { status: '關卡完成', title: '關卡完成！', button: '下一關' },
   lost: { status: '遊戲結束', title: '遊戲結束', button: '再玩一次' },
   'time-up': { status: '時間到', title: '時間到！', button: '再玩一次' },
@@ -593,7 +593,7 @@ export async function initGame({ onRunStart, onRunEnd } = {}) {
       pointerX = undefined;
       keys.add(event.code);
     }
-    if (event.code === 'Space' && !event.target.closest?.('button, a')) {
+    if (event.code === 'ArrowUp' && (event.target === actionButton || !event.target.closest?.('button, a'))) {
       event.preventDefault();
       if (!event.repeat && game.phase !== 'playing') primaryAction();
     }

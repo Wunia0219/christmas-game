@@ -67,11 +67,14 @@ async function settleRun({ phase, score }) {
   if (!run || run.settlement) return;
   run.settlement = new AbortController();
   const { signal } = run.settlement;
-  const result = await leaderboard.settle(run.phone, score, { preview: run.preview });
-  if (!run.preview) renderLeaderboard(undefined, signal.aborted ? undefined : run.phone);
+  const result = await leaderboard.settle(run.phone, score);
+  renderLeaderboard(undefined, signal.aborted ? undefined : run.phone);
   if (signal.aborted) return;
-  await showSettlement(result, phase, signal);
-  if (!signal.aborted) goToLobby();
+  await showSettlement(result, phase, signal, () => fadeBackgroundMusic(0));
+  if (!signal.aborted) {
+    run.returnAfterSettlement = true;
+    goToLobby();
+  }
 }
 
 function loadGame() {
@@ -113,12 +116,14 @@ function showCurrentView({ startingGame = false } = {}) {
   if (inGame) {
     gameController?.setActive(true);
   } else {
+    const fadeIn = activeRun?.returnAfterSettlement;
     activeRun?.settlement?.abort();
     activeRun = undefined;
     hideSettlement();
     gameController?.setActive(false);
     renderLeaderboard();
-    setBackgroundMusic('./assets/music/10-winter_tale.mp3', lobbyVolume);
+    setBackgroundMusic('./assets/music/10-winter_tale.mp3', fadeIn ? 0 : lobbyVolume);
+    if (fadeIn) fadeBackgroundMusic(lobbyVolume);
     if (switching) enterGame.focus({ preventScroll: true });
   }
 }
@@ -172,7 +177,35 @@ function goToLobby() {
     return;
   }
   history.pushState(null, '', returnToLobby.href);
-  showCurrentView();
+  revealLobby();
+}
+
+async function revealLobby() {
+  if (!activeRun?.returnAfterSettlement || location.pathname === gamePath) {
+    showCurrentView();
+    return;
+  }
+  if (document.startViewTransition) {
+    root.classList.add('returning-from-settlement');
+    try {
+      await document.startViewTransition(() => showCurrentView()).finished;
+    } finally {
+      root.classList.remove('returning-from-settlement');
+    }
+    return;
+  }
+  const winter = document.createElement('div');
+  winter.className = 'return-winter';
+  winter.setAttribute('aria-hidden', 'true');
+  document.body.append(winter);
+  const duration = matchMedia('(prefers-reduced-motion: reduce)').matches ? 80 : 220;
+  try {
+    await winter.animate([{ opacity: 0 }, { opacity: 1 }], duration).finished;
+    showCurrentView();
+    await winter.animate([{ opacity: 1 }, { opacity: 0 }], duration).finished;
+  } finally {
+    winter.remove();
+  }
 }
 
 function navigate(event) {
@@ -195,6 +228,6 @@ window.addEventListener('popstate', () => {
       enterGame.focus({ preventScroll: true });
     }
   }
-  showCurrentView();
+  revealLobby();
 });
 showCurrentView();

@@ -68,7 +68,7 @@ phone.form.addEventListener('submit', (event) => {
   const suffix = phoneDigits(phone.value);
   confirmedPhone = suffix.length === 8 ? `09${suffix}` : '';
   renderPhonePreview();
-  if (confirmedPhone && new URLSearchParams(location.search).get('intro') !== 'preview') {
+  if (confirmedPhone) {
     const playerPhone = confirmedPhone;
     void leaderboard.register(playerPhone).then((rankings) => {
       renderLeaderboard(rankings, playerPhone);
@@ -149,6 +149,7 @@ export function renderLeaderboard(rankings = leaderboard.rankings(), playerPhone
   const [first, ...others] = rankings;
   firstScore.textContent = formatScore(first.score);
   firstPlayer.textContent = first.label;
+  firstPlayer.parentElement.classList.toggle('leaderboard-current', Boolean(first.phone && first.phone === standingPhone));
   rows.replaceChildren(...others.map(({ rank, label, score, phone }) => {
     const row = document.createElement('tr');
     if (rank === 2) row.classList.add('leaderboard-silver');

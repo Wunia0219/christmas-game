@@ -75,16 +75,15 @@ export function createLeaderboardStore(
         return rankPlayers(players);
       });
     },
-    settle(phone, score, { preview = false } = {}) {
-      const addScore = (players) => {
+    settle(phone, score) {
+      return updatePlayers((players) => {
         const player = getOrAddPlayer(players, phone);
         const previous = rankPlayers(players).find((row) => row.phone === phone);
         player.score += score;
         const rankings = rankPlayers(players);
         const current = rankings.find((row) => row.phone === phone);
         return { previous, current, score, rankings };
-      };
-      return preview ? Promise.resolve(addScore([])) : updatePlayers(addScore);
+      });
     },
   };
 }

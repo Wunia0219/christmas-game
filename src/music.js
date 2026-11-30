@@ -32,22 +32,29 @@ export function prepareEntryChime() {
       if (chimeAudio.state !== 'running') void chimeAudio.resume().catch(() => {});
     } catch { /* The transition works without audio. */ }
   }
-  return () => {
-    if (document.hidden || music.muted || chimeAudio?.state !== 'running') return;
-    const now = chimeAudio.currentTime;
-    for (const [frequency, offset, volume] of entryNotes) {
-      const start = now + offset;
-      const tone = chimeAudio.createOscillator();
-      const envelope = chimeAudio.createGain();
-      tone.frequency.value = frequency;
-      envelope.gain.setValueAtTime(0.0001, start);
-      envelope.gain.exponentialRampToValueAtTime(volume, start + 0.012);
-      envelope.gain.exponentialRampToValueAtTime(0.0001, start + 0.35);
-      tone.connect(envelope).connect(chimeAudio.destination);
-      tone.start(start);
-      tone.stop(start + 0.36);
-    }
-  };
+  return () => playNotes(entryNotes);
+}
+
+export function playScoreChime() {
+  playNotes([[784, 0, 0.019], [1568, 0.015, 0.006]]);
+}
+
+function playNotes(notes) {
+  const context = chimeAudio;
+  if (document.hidden || music.muted || context?.state !== 'running') return;
+  const now = context.currentTime;
+  for (const [frequency, offset, volume] of notes) {
+    const start = now + offset;
+    const tone = context.createOscillator();
+    const envelope = context.createGain();
+    tone.frequency.value = frequency;
+    envelope.gain.setValueAtTime(0.0001, start);
+    envelope.gain.exponentialRampToValueAtTime(volume, start + 0.012);
+    envelope.gain.exponentialRampToValueAtTime(0.0001, start + 0.35);
+    tone.connect(envelope).connect(context.destination);
+    tone.start(start);
+    tone.stop(start + 0.36);
+  }
 }
 
 async function playMusic() {
