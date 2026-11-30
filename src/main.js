@@ -59,6 +59,7 @@ const screens = {
   'time-up': { status: '時間到', title: '時間到！', button: '再玩一次' },
   won: { status: '全數通關', title: '全數通關！', button: '再玩一次' },
 };
+const settledPhases = new Set(['lost', 'time-up', 'won']);
 
 const tones = {
   launch: [440, 600, 0.09],
@@ -175,7 +176,7 @@ function burstShield(sparks, brick) {
   }
 }
 
-export async function initGame({ onRunStart } = {}) {
+export async function initGame({ onRunStart, onRunEnd } = {}) {
   const app = new Application();
   await app.init({
     width: WIDTH,
@@ -213,6 +214,7 @@ export async function initGame({ onRunStart } = {}) {
   let lifeLoss;
   let heartPulse;
   let phaseStartedAt = -Infinity;
+  let reportedRunEnd = false;
   const game = new Game((event, payload, spawnedBalls) => {
     if (event === 'launch') {
       phaseStartedAt = performance.now();
@@ -375,6 +377,11 @@ export async function initGame({ onRunStart } = {}) {
       lifeLoss = undefined;
       lifeLossFlash.hidden = true;
     }
+    const settling = onRunEnd && settledPhases.has(game.phase);
+    if (settling && !reportedRunEnd) {
+      reportedRunEnd = true;
+      onRunEnd({ phase: game.phase, score: game.score });
+    }
     const phase = lifeLoss ? 'life-loss' : game.phase;
     const launchNumber = phase === 'countdown' ? Math.ceil(game.launchIn) : 0;
     if (displayedLaunchNumber !== launchNumber) {
@@ -393,7 +400,7 @@ export async function initGame({ onRunStart } = {}) {
     if (phase === 'serve') announcement.textContent = `剩下 ${game.lives} 條命。等待發球，計時暫停。`;
     else if (screen) announcement.textContent = screen.status;
     launchCountdown.hidden = phase !== 'countdown';
-    overlay.hidden = !screen?.button;
+    overlay.hidden = settling || !screen?.button;
     levelReadout.hidden = phase === 'ready';
     if (overlay.hidden) return;
     pointerX = undefined;
@@ -412,7 +419,7 @@ export async function initGame({ onRunStart } = {}) {
   }
 
   function primaryAction() {
-    if (lifeLoss || game.phase === 'countdown') return;
+    if (lifeLoss || game.phase === 'countdown' || reportedRunEnd) return;
     game.action();
     if (game.phase === 'countdown') phaseStartedAt = performance.now();
     syncHud();
@@ -685,6 +692,7 @@ export async function initGame({ onRunStart } = {}) {
         return;
       }
       game.reset();
+      reportedRunEnd = false;
       phaseStartedAt = -Infinity;
       scoringBlast = false;
       syncHud();

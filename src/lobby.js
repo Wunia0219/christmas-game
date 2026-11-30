@@ -1,3 +1,5 @@
+import { formatScore, leaderboard } from './leaderboard.js';
+
 const phone = document.getElementById('player-phone');
 const phoneDialog = document.getElementById('phone-dialog');
 const phonePreview = document.getElementById('phone-preview');
@@ -6,11 +8,12 @@ const phoneViewport = window.visualViewport;
 const defaultPhoneHint = phoneHint.textContent;
 const phoneDigits = (value) => value.normalize('NFKC').replace(/\D/g, '');
 const formatPhoneDigits = (digits) => [digits.slice(0, 2), digits.slice(2, 5), digits.slice(5, 8)].filter(Boolean).join('-');
+const fullPhonePattern = /^09\d{8}$/;
 let confirmedPhone = '';
 let onPhoneConfirmed;
 
-export function hasPlayerPhone() {
-  return Boolean(confirmedPhone);
+export function getPlayerPhone() {
+  return confirmedPhone;
 }
 
 function renderPhonePreview() {
@@ -65,6 +68,12 @@ phone.form.addEventListener('submit', (event) => {
   const suffix = phoneDigits(phone.value);
   confirmedPhone = suffix.length === 8 ? `09${suffix}` : '';
   renderPhonePreview();
+  if (confirmedPhone && new URLSearchParams(location.search).get('intro') !== 'preview') {
+    const playerPhone = confirmedPhone;
+    void leaderboard.register(playerPhone).then((rankings) => {
+      renderLeaderboard(rankings, playerPhone);
+    });
+  }
 
   if (onPhoneConfirmed && confirmedPhone) {
     event.preventDefault();
@@ -77,11 +86,15 @@ phone.form.addEventListener('submit', (event) => {
 
 function formatPhoneSuffix() {
   const { value, selectionStart } = phone;
-  const digits = phoneDigits(value).slice(0, 8);
-  const formatted = formatPhoneDigits(digits);
+  const enteredDigits = phoneDigits(value);
+  const prefixLength = fullPhonePattern.test(enteredDigits) ? 2 : 0;
+  // While a full mobile number is being typed, allow the extra digits to reach the formatter.
+  const digits = enteredDigits.slice(prefixLength, enteredDigits.startsWith('09') ? 10 : 8);
+  const formatted = formatPhoneDigits(digits) + digits.slice(8);
   if (value === formatted) return;
 
-  const digitsBeforeCaret = Math.min(phoneDigits(value.slice(0, selectionStart)).length, digits.length);
+  const enteredBeforeCaret = phoneDigits(value.slice(0, selectionStart)).length - prefixLength;
+  const digitsBeforeCaret = Math.max(0, Math.min(enteredBeforeCaret, digits.length));
   const caret = digitsBeforeCaret + Number(digitsBeforeCaret > 2) + Number(digitsBeforeCaret > 5);
   phone.value = formatted;
   phone.setSelectionRange(caret, caret);
@@ -108,7 +121,7 @@ phone.addEventListener('paste', (event) => {
   if (!event.clipboardData) return;
   event.preventDefault();
   const digits = phoneDigits(event.clipboardData.getData('text/plain'));
-  if (/^09\d{8}$/.test(digits)) {
+  if (fullPhonePattern.test(digits)) {
     phone.setRangeText(digits.slice(2), 0, phone.value.length, 'end');
   } else if (digits) {
     phone.setRangeText(digits, phone.selectionStart, phone.selectionEnd, 'end');
@@ -119,6 +132,9 @@ phone.addEventListener('paste', (event) => {
 const scrollWindow = document.getElementById('leaderboard-scroll');
 const table = scrollWindow.firstElementChild;
 const rows = table.tBodies[0];
+const firstScore = document.getElementById('leaderboard-first-score');
+const firstPlayer = document.getElementById('leaderboard-first-player');
+const playerStanding = document.getElementById('lobby-player-standing');
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const scrollSpeed = 22; // Pixels per second.
 const topPauseMs = 500;
@@ -126,6 +142,30 @@ const bottomPauseMs = 2000;
 
 let animation;
 let animatedDistance;
+let standingPhone = '';
+
+export function renderLeaderboard(rankings = leaderboard.rankings(), playerPhone = standingPhone) {
+  standingPhone = playerPhone;
+  const [first, ...others] = rankings;
+  firstScore.textContent = formatScore(first.score);
+  firstPlayer.textContent = first.label;
+  rows.replaceChildren(...others.map(({ rank, label, score, phone }) => {
+    const row = document.createElement('tr');
+    if (rank === 2) row.classList.add('leaderboard-silver');
+    if (rank === 3) row.classList.add('leaderboard-bronze');
+    if (phone && phone === standingPhone) row.classList.add('leaderboard-current');
+    const name = document.createElement('th');
+    name.scope = 'row';
+    name.textContent = label;
+    row.insertCell().textContent = String(rank).padStart(2, '0');
+    row.append(name);
+    row.insertCell().textContent = formatScore(score);
+    return row;
+  }));
+  const player = rankings.find(({ phone }) => phone && phone === standingPhone);
+  playerStanding.hidden = !player;
+  playerStanding.textContent = player ? `${player.label} ・ 第 ${player.rank} 名 ・ ${formatScore(player.score)} 分` : '';
+}
 
 function syncLeaderboardScroll() {
   const viewport = scrollWindow.clientHeight;
@@ -169,4 +209,5 @@ const leaderboardResize = new ResizeObserver(syncLeaderboardScroll);
 leaderboardResize.observe(scrollWindow);
 leaderboardResize.observe(table.tHead);
 leaderboardResize.observe(rows);
+renderLeaderboard();
 syncLeaderboardScroll();

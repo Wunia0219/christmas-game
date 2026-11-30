@@ -12,6 +12,8 @@ const files = new Map([
   ['src/intro.js', 'src/intro.js'],
   ['src/lobby-snow.js', 'src/lobby-snow.js'],
   ['src/lobby.js', 'src/lobby.js'],
+  ['src/leaderboard.js', 'src/leaderboard.js'],
+  ['src/settlement.js', 'src/settlement.js'],
   ['src/app.js', 'src/app.js'],
   ['src/style.css', 'src/style.css'],
   ['src/main.js', 'src/main.js'],

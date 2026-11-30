@@ -1,7 +1,9 @@
 import { bindFullscreen } from './fullscreen.js';
 import { openEntryIntro } from './intro.js';
-import { clearPlayerPhone, hasPlayerPhone, openPhoneDialog } from './lobby.js';
+import { leaderboard } from './leaderboard.js';
+import { clearPlayerPhone, getPlayerPhone, openPhoneDialog, renderLeaderboard } from './lobby.js';
 import { fadeBackgroundMusic, prepareEntryChime, setBackgroundMusic } from './music.js';
+import { hideSettlement, showSettlement } from './settlement.js';
 
 const root = document.documentElement;
 const theme = document.querySelector('meta[name="theme-color"]');
@@ -30,7 +32,7 @@ let gameController;
 let gameLoading;
 let returningToLobby = false;
 let entry;
-let previewRun = false;
+let activeRun;
 let localPlays = 0;
 
 // A reload starts a new document, even if the URL is a previous game entry.
@@ -47,7 +49,7 @@ function readLocalPlays() {
 }
 
 function recordPlay() {
-  if (previewRun) return;
+  if (!activeRun || activeRun.preview) return;
   const increment = () => {
     localPlays = readLocalPlays() + 1;
     try {
@@ -60,9 +62,21 @@ function recordPlay() {
   else increment();
 }
 
+async function settleRun({ phase, score }) {
+  const run = activeRun;
+  if (!run || run.settlement) return;
+  run.settlement = new AbortController();
+  const { signal } = run.settlement;
+  const result = await leaderboard.settle(run.phone, score, { preview: run.preview });
+  if (!run.preview) renderLeaderboard(undefined, signal.aborted ? undefined : run.phone);
+  if (signal.aborted) return;
+  await showSettlement(result, phase, signal);
+  if (!signal.aborted) goToLobby();
+}
+
 function loadGame() {
   gameLoading ??= import('./main.js')
-    .then(({ initGame }) => initGame({ onRunStart: recordPlay }))
+    .then(({ initGame }) => initGame({ onRunStart: recordPlay, onRunEnd: settleRun }))
     .then((controller) => {
       gameController = controller;
       if (showingGame) gameController.setActive(true);
@@ -99,7 +113,11 @@ function showCurrentView({ startingGame = false } = {}) {
   if (inGame) {
     gameController?.setActive(true);
   } else {
+    activeRun?.settlement?.abort();
+    activeRun = undefined;
+    hideSettlement();
     gameController?.setActive(false);
+    renderLeaderboard();
     setBackgroundMusic('./assets/music/10-winter_tale.mp3', lobbyVolume);
     if (switching) enterGame.focus({ preventScroll: true });
   }
@@ -114,13 +132,15 @@ function closeEntryIntro() {
 
 async function startGame() {
   if (entry || showingGame) return;
-  if (!hasPlayerPhone()) {
+  const phone = getPlayerPhone();
+  if (!phone) {
     openPhoneDialog(startGame);
     return;
   }
 
-  previewRun = new URLSearchParams(location.search).get('intro') === 'preview';
-  const totalPlays = defaultPlayCount + (previewRun ? 0 : readLocalPlays()) + 1;
+  const preview = new URLSearchParams(location.search).get('intro') === 'preview';
+  activeRun = { phone, preview };
+  const totalPlays = defaultPlayCount + (preview ? 0 : readLocalPlays()) + 1;
   const playChime = prepareEntryChime();
   lobby.inert = true;
   gameView.inert = true;
@@ -143,13 +163,7 @@ async function startGame() {
   field.focus({ preventScroll: true });
 }
 
-function navigate(event) {
-  if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-  event.preventDefault();
-  if (event.currentTarget === enterGame) {
-    startGame();
-    return;
-  }
+function goToLobby() {
   if (history.state?.enteredGameFromLobby) {
     if (!returningToLobby) {
       returningToLobby = true;
@@ -161,6 +175,13 @@ function navigate(event) {
   showCurrentView();
 }
 
+function navigate(event) {
+  if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+  event.preventDefault();
+  if (event.currentTarget === enterGame) startGame();
+  else goToLobby();
+}
+
 enterGame.addEventListener('click', navigate);
 returnToLobby.addEventListener('click', navigate);
 window.addEventListener('popstate', () => {
@@ -168,6 +189,7 @@ window.addEventListener('popstate', () => {
   if (entry) {
     closeEntryIntro();
     if (!showingGame) {
+      activeRun = undefined;
       clearPlayerPhone();
       fadeBackgroundMusic(lobbyVolume);
       enterGame.focus({ preventScroll: true });
