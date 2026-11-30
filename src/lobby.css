@@ -197,15 +197,6 @@
   font-weight: 800;
 }
 
-.lobby-player-standing {
-  margin-top: 10px;
-  color: var(--lobby-gold);
-  font-size: clamp(.875rem, 1.4vw, 1rem);
-  font-weight: 700;
-  line-height: 1.4;
-  text-align: center;
-}
-
 .lobby-phone-trigger, .lobby-phone {
   --phone-padding: clamp(13px, 1.35vw, 22px);
   font: 700 clamp(1rem, min(1.4vw, 2.2dvh), 1.35rem) var(--mono);

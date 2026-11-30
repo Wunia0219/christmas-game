@@ -1,5 +1,5 @@
 import { Application, Container, Graphics } from 'pixi.js';
-import { BALL_RADIUS, BARRIER, CANNON, Game, GUARD, HEIGHT, LEVEL_NAMES, LEVELS, PADDLE, TIME_BONUS_RATE, TNT, WIDTH } from './game.js';
+import { BALL_RADIUS, BARRIER, CANNON, Game, GUARD, HEIGHT, PADDLE, TIME_BONUS_RATE, TNT, WIDTH } from './game.js';
 import { assist, bonusBallColor, brickColor, drawBall, drawBrick, drawDrop, drawGiftSparkles, drawHardCrack, drawPaddleImpact, drawRail, drawShot, drawSpark, loadGameTextures, makeCannon, makePaddle } from './art.js';
 import { drawScore } from './score-art.js';
 
@@ -9,14 +9,12 @@ const field = byId('field');
 const frame = field.closest('.game-frame');
 const overlay = byId('overlay');
 const actionButton = byId('action');
-const levelReadout = byId('level-readout');
 const score = byId('score');
 const scoreValue = byId('score-value');
 const scorePixels = byId('score-pixels');
 const clockValue = byId('time-value');
 const clockPixels = byId('time-pixels');
 const launchCountdown = byId('launch-countdown');
-const countdownLevel = byId('countdown-level');
 const countdownPixels = byId('countdown-pixels');
 const levelBonus = byId('level-bonus');
 const timeBonus = byId('time-bonus');
@@ -347,7 +345,6 @@ export async function initGame({ onRunStart, onRunEnd } = {}) {
       heartPulse?.cancel();
       scorePopups.replaceChildren();
       displayedBricks = game.bricks;
-      byId('level').textContent = number(game.level, 2);
       field.style.setProperty('--layout-bottom', `${game.layoutBottom / game.height * 100}%`);
       levelChanged = true;
     }
@@ -387,9 +384,8 @@ export async function initGame({ onRunStart, onRunEnd } = {}) {
     if (displayedLaunchNumber !== launchNumber) {
       displayedLaunchNumber = launchNumber;
       if (launchNumber) {
-        countdownLevel.textContent = LEVEL_NAMES[game.level - 1];
         drawScore(countdownPixels, String(launchNumber), { color: '#ffdf9a', outline: '#352223' });
-        announcement.textContent = `${countdownLevel.textContent}，${launchNumber} 秒後發球。`;
+        announcement.textContent = `${launchNumber} 秒後發球。`;
       }
     }
     if (displayedPhase === phase && !levelChanged) return;
@@ -401,7 +397,6 @@ export async function initGame({ onRunStart, onRunEnd } = {}) {
     else if (screen) announcement.textContent = screen.status;
     launchCountdown.hidden = phase !== 'countdown';
     overlay.hidden = settling || !screen?.button;
-    levelReadout.hidden = phase === 'ready';
     if (overlay.hidden) return;
     pointerX = undefined;
     byId('message').textContent = screen.title;
@@ -655,7 +650,6 @@ export async function initGame({ onRunStart, onRunEnd } = {}) {
   field.addEventListener('lostpointercapture', cancelGesture);
 
   actionButton.addEventListener('click', primaryAction);
-  byId('level-total').textContent = ` / ${number(LEVELS, 2)}`;
   actionButton.disabled = false;
   syncHud();
 

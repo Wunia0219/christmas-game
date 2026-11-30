@@ -134,7 +134,6 @@ const table = scrollWindow.firstElementChild;
 const rows = table.tBodies[0];
 const firstScore = document.getElementById('leaderboard-first-score');
 const firstPlayer = document.getElementById('leaderboard-first-player');
-const playerStanding = document.getElementById('lobby-player-standing');
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const scrollSpeed = 22; // Pixels per second.
 const topPauseMs = 500;
@@ -163,9 +162,6 @@ export function renderLeaderboard(rankings = leaderboard.rankings(), playerPhone
     row.insertCell().textContent = formatScore(score);
     return row;
   }));
-  const player = rankings.find(({ phone }) => phone && phone === standingPhone);
-  playerStanding.hidden = !player;
-  playerStanding.textContent = player ? `${player.label} ・ 第 ${player.rank} 名 ・ ${formatScore(player.score)} 分` : '';
 }
 
 function syncLeaderboardScroll() {

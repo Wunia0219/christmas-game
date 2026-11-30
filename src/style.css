@@ -115,8 +115,6 @@ h1, h2, h3, p, dl, dd { margin: 0; }
 .timer-trigger:enabled { cursor: pointer; }
 .time-number canvas, .score-number canvas { display: block; width: 100%; height: auto; image-rendering: pixelated; }
 .timer-trigger:enabled:active canvas, .deck-brand:active img { transform: translateY(1px); }
-.stat-label { color: var(--muted); font-size: .72rem; font-weight: 800; letter-spacing: .06em; white-space: nowrap; }
-.figures { font: 700 .9rem/1 var(--mono); white-space: nowrap; }
 
 .button {
   display: inline-flex;
@@ -251,15 +249,8 @@ h1, h2, h3, p, dl, dd { margin: 0; }
   display: grid;
   place-content: center;
   justify-items: center;
-  gap: clamp(6px, 2cqh, 14px);
   background: #091812a8;
   pointer-events: none;
-}
-.launch-countdown p {
-  color: var(--snow);
-  font: 400 clamp(1rem, min(4cqw, 7cqh), 2rem)/1 'Archivo Black', sans-serif;
-  letter-spacing: .08em;
-  text-shadow: 0 2px #422734;
 }
 .launch-countdown canvas {
   display: block;
@@ -373,20 +364,14 @@ h1, h2, h3, p, dl, dd { margin: 0; }
 }
 
 .game-deck {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-rows: minmax(0, 1fr);
+  display: flex;
+  justify-content: flex-end;
   align-items: center;
-  gap: 14px;
   min-width: 0;
   height: var(--brand-rail);
 }
-.deck-brand { grid-column: 2; justify-self: end; min-height: 44px; text-decoration: none; }
+.deck-brand { min-height: 44px; text-decoration: none; }
 .deck-brand .organization-logo { clip-path: circle(45%); }
-.level-readout { display: flex; align-items: center; gap: 8px; min-height: 44px; }
-.game-deck .stat-label, #level-total { color: var(--frame-muted); }
-.level-readout .figures { color: var(--frame-accent); }
-#level-total { font-size: .76rem; font-weight: 400; }
 
 .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
