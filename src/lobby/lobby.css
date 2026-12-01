@@ -48,10 +48,24 @@
   height: 100%;
 }
 
+#lobby-view {
+  display: grid;
+  min-height: 100dvh;
+  grid-template-rows: 1fr auto;
+}
+
+.lobby-version {
+  padding: 0 12px max(10px, env(safe-area-inset-bottom));
+  padding-left: max(12px, env(safe-area-inset-left));
+  color: var(--lobby-paper);
+  font: 0.8125rem/1.5 var(--mono), sans-serif;
+  text-align: left;
+  text-shadow: 0 1px 2px #081829, 0 0 4px #081829;
+}
+
 .lobby-main {
   --lobby-entry-width: 558px;
   width: min(1566px, calc(90% - clamp(43px, 9vw, 162px)));
-  min-height: 100dvh;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   grid-auto-rows: minmax(min(72dvh, 828px), auto);

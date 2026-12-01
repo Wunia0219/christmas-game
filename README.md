@@ -49,3 +49,7 @@
 | `scripts/site.mjs`、`tests/` | 開發伺服器、靜態建置與 Node.js 測試 |
 
 發布時上傳整個 `dist/`。Cubic 11 字型授權隨檔放在 `assets/fonts/`，建置會將 PixiJS、Archivo Black、Space Mono 及其授權複製到 `dist/vendor/`。
+
+## Netlify 手動發布
+
+此專案的 GitHub `main` 用於保存開發進度。首次建立 Netlify 網站時選擇手動部署，略過連結 Git 儲存庫。要發布新版時，在本機執行 `npm test` 與 `npm run build`，再把 `dist/` 拖到該站的 Deploys 頁面。這樣推送提交或開啟 PR 都不會觸發 Netlify 建置。
