@@ -11,15 +11,30 @@
     <p id="state" role="status">讀取中…</p>
     <p id="runs"></p>
     <div class="activity-actions"><button id="toggle" disabled>開放活動</button></div>
+    <section class="device-settings" aria-labelledby="device-title">
+      <h2 id="device-title">現場裝置</h2>
+      <p id="device-state">讀取中…</p>
+      <p id="password-state"></p>
+      <output id="new-password" aria-label="新活動密碼" hidden></output>
+      <div class="activity-actions">
+        <button id="generate" disabled>產生活動密碼</button>
+        <button id="release" disabled>解除裝置綁定</button>
+      </div>
+    </section>
     <p id="error" role="alert"></p>
     <dialog id="confirm" aria-labelledby="warning">
       <h2 id="warning">有玩家正在遊玩</h2>
-      <p>立即關閉將不計入尚未結算的分數。等本局結束再關閉，則會先停止接受新局。</p>
+      <p>立即關閉會取消本局。等結算後關閉會先停止開新局。</p>
       <div class="activity-actions">
         <button data-action="finish">等結算後關閉</button>
         <button data-action="force">立即關閉</button>
         <button id="cancel">取消</button>
       </div>
+    </dialog>
+    <dialog id="release-confirm" aria-labelledby="release-title">
+      <h2 id="release-title">解除現場裝置綁定？</h2>
+      <p>舊裝置會退出，本局不計分。</p>
+      <div class="activity-actions"><button id="release-cancel">取消</button><button id="release-ok">確認解除</button></div>
     </dialog>
   </main>
   <script type="module" src="/admin.js"></script>

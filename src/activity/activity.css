@@ -11,6 +11,7 @@
 .activity-gate p { font-weight: 700; letter-spacing: .1em; }
 .activity-gate h1 { margin: .35em 0 1em; font-size: clamp(2.2rem, 6vw, 4.75rem); }
 .activity-admin { height: auto; overflow: auto; }
+html:has(.activity-admin) { height: auto; overflow: auto; }
 .activity-card, .activity-card dialog {
   width: min(100%, 29rem);
   padding: clamp(22px, 5vw, 40px);
@@ -27,3 +28,8 @@
 .activity-card button:disabled { opacity: .6; cursor: wait; }
 .activity-card dialog::backdrop { background: #081421b8; }
 .lobby-entry #activity-error:empty { display: none; }
+.device-settings { border-top: 1px solid #695e50; margin-top: 24px; padding-top: 22px; }
+#new-password { display: block; font: 700 1.35rem var(--mono); letter-spacing: .12em; }
+#device-unlock { display: grid; gap: 10px; width: min(100%, 19rem); margin: 0 auto 18px; padding: 20px; background: #162738; border-radius: 10px; }
+#device-unlock input, #device-unlock button { padding: 10px; border-radius: 5px; font: inherit; }
+#device-unlock button { background: #f4d89d; color: #202630; cursor: pointer; }

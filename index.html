@@ -18,7 +18,14 @@
   </head>
   <body>
     <main id="activity-gate" class="activity-gate">
-      <div><p>東勢長頸鹿美語 · 聖誕打磚塊</p><h1>活動尚未開放</h1></div>
+      <div><p>東勢長頸鹿美語 · 聖誕打磚塊</p><h1 id="gate-title">活動尚未開放</h1>
+        <form id="device-unlock" hidden>
+          <label for="device-password">活動密碼（6 位數字）</label>
+          <input id="device-password" type="password" inputmode="numeric" pattern="[0-9]{6}" minlength="6" maxlength="6" autocomplete="off" spellcheck="false" required>
+          <button type="submit">啟用這台裝置</button>
+        </form>
+        <p id="gate-note" role="status"></p>
+      </div>
     </main>
     <template id="activity-game">
     <div id="lobby-view">

@@ -1,6 +1,39 @@
 import { joinSession, session } from './client.js';
 
 const gate = document.getElementById('activity-gate');
+const title = document.getElementById('gate-title');
+const form = document.getElementById('device-unlock');
+const input = document.getElementById('device-password');
+const note = document.getElementById('gate-note');
+let openSession;
+let submitting = false;
+function showGate(state) {
+  const canUnlock = Boolean(state.session && !state.bound);
+  if (state.session !== openSession || !canUnlock) {
+    input.value = '';
+    note.textContent = state.bound ? '請到現場裝置遊玩。' : '';
+  }
+  openSession = state.session;
+  title.textContent = !state.session ? '活動尚未開放' : state.bound ? '已有現場裝置' : '現場裝置啟用';
+  form.hidden = !canUnlock;
+}
+form.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  if (submitting || !openSession) return;
+  submitting = true;
+  form.querySelector('button').disabled = true;
+  try {
+    const response = await fetch('/api/unlock', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Activity-Session': openSession },
+      body: JSON.stringify({ password: input.value }), signal: AbortSignal.timeout(5000),
+    });
+    const result = await response.json();
+    if (!response.ok) throw Error(result.error);
+    input.value = '';
+    await checkActivity();
+  } catch (error) { note.textContent = error.message; }
+  finally { submitting = false; form.querySelector('button').disabled = false; }
+});
 let checking = false;
 async function checkActivity() {
   if (checking) return;
@@ -9,11 +42,12 @@ async function checkActivity() {
     const response = await fetch('/api/status', { cache: 'no-store', signal: AbortSignal.timeout(4000) });
     if (!response.ok) throw Error('offline');
     const state = await response.json();
-    if (session && session !== state.session) {
+    if (session && (session !== state.session || !state.authorized)) {
       location.replace('/');
       return;
     }
-    if (!session && state.session) {
+    if (!state.authorized) showGate(state);
+    if (!session && state.session && state.authorized) {
       joinSession(state.session);
       const template = document.getElementById('activity-game');
       template.replaceWith(template.content.cloneNode(true));
@@ -23,6 +57,7 @@ async function checkActivity() {
     }
   } catch {
     if (session) location.replace('/');
+    else showGate({ session: null, bound: false });
   } finally {
     checking = false;
   }

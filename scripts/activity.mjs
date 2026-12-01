@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, createHmac, randomBytes, randomInt, randomUUID, timingSafeEqual } from 'node:crypto';
 import { isPlayerPhone, rankPlayers } from '../src/ranking/leaderboard.js';
 
 // 開發用資料只存在本機伺服器記憶體。每次開放的場次都有獨立識別碼。
@@ -8,6 +8,9 @@ export function createActivity(now = Date.now) {
   let session = null;
   let closing = false;
   let plays = 327;
+  let passwordHash = null;
+  let passwordVersion = 0;
+  let binding = null;
 
   function close() {
     session = null;
@@ -31,15 +34,33 @@ export function createActivity(now = Date.now) {
     }));
   }
 
-  function handle(path, method, data = {}, expectedSession) {
+  function handle(path, method, data = {}, expectedSession, device = null) {
     const active = activeCount();
     const status = () => ({ session, closing });
-    const admin = () => ({ ...status(), active: activeCount() });
-    if (path === '/api/status' && method === 'GET') return [200, status()];
+    const authorized = Boolean(binding && binding.device === device);
+    const admin = () => ({ ...status(), active: activeCount(), passwordVersion, bindingId: binding?.id ?? null });
+    if (path === '/api/status' && method === 'GET') {
+      return [200, { ...status(), bound: Boolean(session && binding), authorized: Boolean(session && authorized) }];
+    }
     if (path === '/api/admin' && method === 'GET') return [200, admin()];
     if (path === '/api/admin' && method === 'POST') {
       if (data.session !== session) return [409, { error: '活動狀態已變更，請再確認。', ...admin() }];
-      if (data.action === 'open') {
+      if (data.action === 'password') {
+        let password, nextHash;
+        do {
+          password = randomInt(1_000_000).toString().padStart(6, '0');
+          nextHash = createHash('sha256').update(password).digest();
+        } while (passwordHash && timingSafeEqual(nextHash, passwordHash));
+        passwordHash = nextHash;
+        passwordVersion++;
+        return [200, { ...admin(), password }];
+      } else if (data.action === 'release') {
+        if (!binding || data.bindingId !== binding.id) return [409, { error: '綁定裝置已變更，請重新確認。' }];
+        binding = null;
+        runs.clear();
+        activeCount();
+      } else if (data.action === 'open') {
+        if (!passwordHash) return [409, { error: '請先產生活動密碼。' }];
         session ??= randomUUID();
         closing = false;
       } else if (data.action === 'close' || data.action === 'finish' || data.action === 'force') {
@@ -50,6 +71,18 @@ export function createActivity(now = Date.now) {
       return [200, admin()];
     }
     if (!session || expectedSession !== session) return [403, { error: '活動尚未開放或場次已變更' }];
+    if (path === '/api/unlock' && method === 'POST') {
+      if (authorized) return [200, {}];
+      if (!device) return [403, { error: '請允許此網站使用 Cookie 後重新整理。' }];
+      if (binding || closing) return [409, { error: '目前無法綁定新裝置。' }];
+      const entered = typeof data.password === 'string' ? data.password.trim() : '';
+      if (!passwordHash || !timingSafeEqual(createHash('sha256').update(entered).digest(), passwordHash)) {
+        return [403, { error: '活動密碼錯誤，請重新輸入。' }];
+      }
+      binding = { id: randomUUID(), device };
+      return [200, {}];
+    }
+    if (!authorized) return [403, { error: '此瀏覽器尚未取得活動裝置授權。' }];
     if (path === '/api/rankings' && method === 'GET') return [200, rankings()];
     if (method !== 'POST') return [405, { error: '不支援的操作' }];
     if (path === '/api/register' || path === '/api/start') {
@@ -89,6 +122,23 @@ export function createActivity(now = Date.now) {
   return { handle };
 }
 
+// 簽章讓伺服器能辨識自己核發的瀏覽器憑證，不必保存每個訪客的狀態。
+const cookieKey = randomBytes(32);
+function browserDevice(request, response, issue) {
+  const name = 'ds_xmas_device_' + request.socket.localPort;
+  const cookie = (request.headers.cookie || '').split(';').map((part) => part.trim())
+    .find((part) => part.startsWith(name + '='))?.slice(name.length + 1);
+  const sign = (id) => createHmac('sha256', cookieKey).update(id).digest('base64url');
+  if (cookie && /^[a-f0-9]{32}\.[\w-]{43}$/.test(cookie)) {
+    const [id, mac] = cookie.split('.');
+    if (timingSafeEqual(Buffer.from(mac), Buffer.from(sign(id)))) return id;
+  }
+  if (!issue) return null;
+  const id = randomBytes(16).toString('hex');
+  response.setHeader('Set-Cookie', `${name}=${id}.${sign(id)}; HttpOnly; SameSite=Strict; Path=/api/; Max-Age=2592000`);
+  return id;
+}
+
 export async function serveApi(request, response, activity, path, adminPort) {
   let status = 400, result = { error: '無效的請求' };
   try {
@@ -104,7 +154,8 @@ export async function serveApi(request, response, activity, path, adminPort) {
       }
       const data = body ? JSON.parse(body) : {};
       if (data && typeof data === 'object') {
-        [status, result] = activity.handle(path, request.method, data, request.headers['x-activity-session'] ?? data.session);
+        const device = adminPort ? null : browserDevice(request, response, path === '/api/status' && request.method === 'GET');
+        [status, result] = activity.handle(path, request.method, data, request.headers['x-activity-session'] ?? data.session, device);
       }
     }
   } catch { /* 回傳 400，不寫入資料。 */ }

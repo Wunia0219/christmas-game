@@ -58,7 +58,7 @@ if (mode === 'build') {
   }
   console.log('Built dist/');
 } else if (mode === 'dev' || mode === 'preview') {
-  const port = Number(portArgument ?? (mode === 'dev' ? 5173 : 4173));
+  const port = Number(portArgument ?? 4276);
   const activity = createActivity();
   function listen(listenPort, isAdmin) {
     const server = createServer(async (request, response) => {

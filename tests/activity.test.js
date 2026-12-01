@@ -1,13 +1,20 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createActivity } from '../scripts/activity.mjs';
+import { Readable } from 'node:stream';
+import { createActivity, serveApi } from '../scripts/activity.mjs';
 
 function fixture(clock) {
   const { handle } = createActivity(clock);
   const status = () => handle('/api/status', 'GET')[1];
-  const admin = (action) => handle('/api/admin', 'POST', { action, session: status().session });
+  const change = (action) => handle('/api/admin', 'POST', { action, session: status().session });
+  const password = change('password')[1].password;
+  const admin = (action) => {
+    const result = change(action);
+    if (action === 'open') handle('/api/unlock', 'POST', { password }, status().session, 'fixture-device');
+    return result;
+  };
   const play = (path, data, session = status().session) =>
-    handle('/api/' + path, data ? 'POST' : 'GET', data, session);
+    handle('/api/' + path, data ? 'POST' : 'GET', data, session, 'fixture-device');
   return { status, admin, play };
 }
 
@@ -29,6 +36,64 @@ test('closed activity rejects player data access and invalidates unfinished roun
   assert.equal(play('rankings', undefined, first)[0], 403);
   assert.equal(play('settle', { id, score: 150 }, second)[0], 410);
   assert.equal(play('rankings')[1].at(-1).score, 0);
+});
+
+test('two browsers compete for one binding, rotation preserves it, release revokes old rounds and credentials', async () => {
+  const activity = createActivity();
+  // 以獨立的 Cookie 模擬兩個瀏覽器，包含重新整理、輪替及舊局重送。
+  async function request(path, body, { cookie, session, admin = false } = {}) {
+    const req = Readable.from(body ? [JSON.stringify(body)] : []);
+    req.method = body ? 'POST' : 'GET';
+    req.socket = { localPort: admin ? 4275 : 4274 };
+    const host = 'localhost:' + req.socket.localPort;
+    req.headers = { host, origin: 'http://' + host, cookie, 'x-activity-session': session };
+    const res = {
+      setHeader(name, value) { if (name === 'Set-Cookie') this.cookie = value; },
+      writeHead(code) { this.code = code; },
+      end(json) { this.data = JSON.parse(json); },
+    };
+    await serveApi(req, res, activity, '/api/' + path, admin);
+    return res;
+  }
+  let session = null;
+  const manage = (action, extra = {}) => request('admin', { session, action, ...extra }, { admin: true });
+  const { data: { password } } = await manage('password');
+  assert.match(password, /^[0-9]{6}$/);
+  session = (await manage('open')).data.session;
+  const devices = [];
+  for (let n = 0; n < 2; n++) {
+    const status = await request('status');
+    assert.match(status.cookie, /HttpOnly; SameSite=Strict/);
+    assert.equal(status.data.authorized, false);
+    devices.push({ cookie: status.cookie.split(';')[0], session });
+  }
+  assert.notEqual(devices[0].cookie, devices[1].cookie);
+  assert.equal((await request('unlock', { password: 'incorrect' }, devices[0])).code, 403);
+  const claims = await Promise.all(devices.map((device) => request('unlock', { password }, device)));
+  assert.deepEqual(claims.map((claim) => claim.code).sort(), [200, 409]);
+  const a = devices[claims.findIndex((claim) => claim.code === 200)];
+  const b = devices.find((candidate) => candidate !== a);
+  assert.equal((await request('status', null, a)).data.authorized, true);
+  const { id } = (await request('start', { phone: '0900000001' }, a)).data;
+  for (const [path, body] of [['rankings', null], ['start', { phone: '0900000002' }], ['settle', { id, score: 99 }]]) {
+    assert.equal((await request(path, body, b)).code, 403);
+  }
+  const rotated = (await manage('password')).data;
+  assert.match(rotated.password, /^[0-9]{6}$/);
+  assert.notEqual(rotated.password, password);
+  assert.equal((await request('rankings', null, a)).code, 200);
+  assert.equal((await request('unlock', { password: rotated.password }, b)).code, 409);
+  assert.equal((await request('admin', { action: 'release', session }, b)).code, 404);
+  assert.equal((await manage('release', { bindingId: rotated.bindingId })).code, 200);
+  assert.equal((await request('status', null, a)).data.authorized, false);
+  assert.equal((await request('settle', { id, score: 99 }, a)).code, 403);
+  assert.equal((await request('unlock', { password }, b)).code, 403);
+  assert.equal((await request('unlock', { password: rotated.password }, b)).code, 200);
+  assert.equal((await request('settle', { id, score: 99 }, b)).code, 410);
+  assert.equal((await manage('release', { bindingId: rotated.bindingId })).code, 409);
+  session = (await manage('close')).data.session;
+  assert.equal((await request('rankings', null, b)).code, 403);
+  assert.equal((await request('rankings', null, { ...b, session: (await manage('open')).data.session })).code, 200);
 });
 
 test('waiting for players blocks new rounds, records each score once, and closes after the last round', () => {

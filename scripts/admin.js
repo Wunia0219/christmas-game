@@ -1,17 +1,33 @@
 const toggle = document.querySelector('#toggle');
 const dialog = document.querySelector('#confirm');
 const error = document.querySelector('#error');
+const generate = document.querySelector('#generate');
+const release = document.querySelector('#release');
+const releaseDialog = document.querySelector('#release-confirm');
+const newPassword = document.querySelector('#new-password');
 let state;
 let busy = false;
 let reading = false;
 let revision = 0;
 function display(next) {
   if (state?.session !== next.session && dialog.open) dialog.close();
+  if (state?.bindingId !== next.bindingId && releaseDialog.open) releaseDialog.close();
+  if (next.password || next.passwordVersion !== state?.passwordVersion) {
+    newPassword.textContent = next.password || '';
+    newPassword.hidden = !next.password;
+  }
   state = next;
   document.querySelector('#state').textContent = next.closing ? '活動即將關閉' : next.session ? '活動已開放' : '活動已關閉';
   document.querySelector('#runs').textContent = '進行中的遊戲：' + next.active + ' 局';
   toggle.textContent = next.closing ? '取消預定關閉' : next.session ? '關閉活動' : '開放活動';
-  toggle.disabled = busy;
+  toggle.disabled = busy || !next.passwordVersion;
+  generate.disabled = busy;
+  release.disabled = busy || !next.bindingId;
+  generate.textContent = next.passwordVersion ? '更換活動密碼' : '產生活動密碼';
+  document.querySelector('#device-state').textContent = next.bindingId ? '已綁定一台瀏覽器' : '目前尚無裝置綁定';
+  document.querySelector('#password-state').textContent = next.passwordVersion
+    ? (newPassword.hidden ? '密碼已設定' : '現場密碼')
+    : '請先產生密碼';
 }
 async function refresh() {
   if (busy || reading) return;
@@ -25,19 +41,19 @@ async function refresh() {
   } catch {
     if (before === revision) {
       document.querySelector('#state').textContent = '管理服務連線中斷';
-      toggle.disabled = true;
+      toggle.disabled = generate.disabled = release.disabled = true;
     }
   } finally { reading = false; }
 }
 async function change(action) {
   if (busy) return;
-  busy = toggle.disabled = true;
+  busy = toggle.disabled = generate.disabled = release.disabled = true;
   revision++;
   error.textContent = '';
   try {
     const response = await fetch('/api/admin', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action, session: state.session }), signal: AbortSignal.timeout(5000),
+      body: JSON.stringify({ action, session: state.session, bindingId: state.bindingId }), signal: AbortSignal.timeout(5000),
     });
     const next = await response.json();
     if (next.confirm) {
@@ -49,6 +65,10 @@ async function change(action) {
   finally { busy = false; await refresh(); }
 }
 toggle.onclick = () => change(state.session && !state.closing ? 'close' : 'open');
+generate.onclick = () => change('password');
+release.onclick = () => releaseDialog.showModal();
+document.querySelector('#release-cancel').onclick = () => releaseDialog.close();
+document.querySelector('#release-ok').onclick = () => { releaseDialog.close(); void change('release'); };
 for (const button of dialog.querySelectorAll('[data-action]')) button.onclick = () => change(button.dataset.action);
 document.querySelector('#cancel').onclick = () => dialog.close();
 await refresh();
