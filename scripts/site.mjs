@@ -1,6 +1,7 @@
 import { copyFile, mkdir, readdir, readFile, unlink } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { extname } from 'node:path';
+import { createActivity, serveApi } from './activity.mjs';
 
 const root = new URL('../', import.meta.url);
 const dist = new URL('dist/', root);
@@ -58,23 +59,44 @@ if (mode === 'build') {
   console.log('Built dist/');
 } else if (mode === 'dev' || mode === 'preview') {
   const port = Number(portArgument ?? (mode === 'dev' ? 5173 : 4173));
-  const server = createServer(async (request, response) => {
-    const pathname = new URL(request.url, 'http://localhost').pathname;
-    const file = pathname === '/' ? 'index.html' : pathname.slice(1);
-    const source = files.get(file);
-    if (!source) {
-      response.writeHead(404).end();
-      return;
-    }
+  const activity = createActivity();
+  function listen(listenPort, isAdmin) {
+    const server = createServer(async (request, response) => {
+      if (!['127.0.0.1', 'localhost'].some((host) => request.headers.host === host + ':' + listenPort)) {
+        response.writeHead(403).end();
+        return;
+      }
+      const pathname = new URL(request.url, 'http://localhost').pathname;
+      if (pathname.startsWith('/api/')) return serveApi(request, response, activity, pathname, isAdmin);
+      if (isAdmin && ['/', '/admin', '/admin.js'].includes(pathname)) {
+        const script = pathname === '/admin.js';
+        const body = await readFile(new URL(script ? 'admin.js' : 'admin.html', import.meta.url));
+        response.writeHead(200, { 'Content-Type': script ? types['.js'] : types['.html'], 'Cache-Control': 'no-store',
+          'X-Frame-Options': 'DENY' }).end(body);
+        return;
+      }
+      if (isAdmin && !['/src/base.css', '/src/activity/activity.css', '/assets/backgrounds/lobby-dongshi-winter.webp'].includes(pathname)) {
+        response.writeHead(404).end();
+        return;
+      }
+      const file = pathname === '/' ? 'index.html' : pathname.slice(1);
+      const source = files.get(file);
+      if (!source) {
+        response.writeHead(404).end();
+        return;
+      }
 
-    try {
-      const body = await readFile(new URL(mode === 'dev' ? source : `dist/${file}`, root));
-      response.writeHead(200, { 'Content-Type': types[extname(file)], 'Cache-Control': 'no-store' });
-      response.end(body);
-    } catch (error) {
-      console.error(error.message);
-      response.writeHead(500).end('Cannot read game files. Run npm install and, for preview, npm run build.');
-    }
-  });
-  server.listen(port, '127.0.0.1', () => console.log(`Arkanoid: http://127.0.0.1:${server.address().port}/`));
+      try {
+        const body = await readFile(new URL(mode === 'dev' ? source : `dist/${file}`, root));
+        response.writeHead(200, { 'Content-Type': types[extname(file)], 'Cache-Control': 'no-store' });
+        response.end(body);
+      } catch (error) {
+        console.error(error.message);
+        response.writeHead(500).end('Cannot read game files. Run npm install and, for preview, npm run build.');
+      }
+    });
+    server.listen(listenPort, '127.0.0.1', () => console.log(`${isAdmin ? '活動管理' : '玩家'} http://127.0.0.1:${listenPort}/`));
+  }
+  listen(port, false);
+  listen(port + 1, true);
 }

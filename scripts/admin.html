@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>活動管理 · 聖誕打磚塊</title>
+  <link rel="stylesheet" href="/src/base.css"><link rel="stylesheet" href="/src/activity/activity.css">
+</head>
+<body class="activity-admin">
+  <main class="activity-card">
+    <h1>活動管理</h1>
+    <p id="state" role="status">讀取中…</p>
+    <p id="runs"></p>
+    <div class="activity-actions"><button id="toggle" disabled>開放活動</button></div>
+    <p id="error" role="alert"></p>
+    <dialog id="confirm" aria-labelledby="warning">
+      <h2 id="warning">有玩家正在遊玩</h2>
+      <p>立即關閉將不計入尚未結算的分數。等本局結束再關閉，則會先停止接受新局。</p>
+      <div class="activity-actions">
+        <button data-action="finish">等結算後關閉</button>
+        <button data-action="force">立即關閉</button>
+        <button id="cancel">取消</button>
+      </div>
+    </dialog>
+  </main>
+  <script type="module" src="/admin.js"></script>
+</body>
+</html>

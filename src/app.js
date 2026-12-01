@@ -1,8 +1,7 @@
 import { reducedMotion } from './shared/motion.js';
-import { withStorageLock } from './shared/storage-lock.js';
+import { activityRequest, session } from './activity/client.js';
 import { bindFullscreen } from './shared/fullscreen.js';
 import { openEntryIntro } from './intro/intro.js';
-import { leaderboard } from './ranking/leaderboard.js';
 import { clearPlayerPhone, getPlayerPhone, openPhoneDialog, renderLeaderboard } from './lobby/lobby.js';
 import { fadeBackgroundMusic, prepareEntryChime, setBackgroundMusic } from './shared/music.js';
 import { hideSettlement, showSettlement } from './ranking/settlement.js';
@@ -18,8 +17,7 @@ const gameAnnouncement = document.getElementById('announcement');
 const gamePath = new URL(enterGame.href).pathname;
 const lobbyVolume = 0.28;
 const gameMusic = './assets/music/8-ringing_of_bells.mp3';
-const defaultPlayCount = 327;
-const playCountKey = 'christmas-game:play-count';
+const activityError = document.getElementById('activity-error');
 
 bindFullscreen(document.getElementById('lobby-fullscreen'), {
   announcement: document.getElementById('lobby-announcement'),
@@ -35,44 +33,48 @@ let gameLoading;
 let returningToLobby = false;
 let entry;
 let activeRun;
-let localPlays = 0;
+let starting = false;
 
 // 重新整理遊戲網址時回大廳。
 if (history.state?.enteredGameFromLobby) history.replaceState(null, '');
 
-function readLocalPlays() {
-  try {
-    const savedPlays = Number(localStorage.getItem(playCountKey));
-    if (Number.isSafeInteger(savedPlays) && savedPlays >= 0) return Math.max(localPlays, savedPlays);
-  } catch {
-    // 無法讀取時沿用本頁計數。
-  }
-  return localPlays;
-}
-
 function recordPlay() {
   if (!activeRun || activeRun.preview) return;
-  const increment = () => {
-    localPlays = readLocalPlays() + 1;
-    try {
-      localStorage.setItem(playCountKey, String(localPlays));
-    } catch {
-      // 寫入失敗時仍保留本頁計數。
-    }
-  };
-  void withStorageLock(playCountKey, increment);
+  void activityRequest('launch', { id: activeRun.id }).catch((error) => { gameAnnouncement.textContent = error.message; });
 }
+
+function leaveRun() {
+  if (!activeRun) return;
+  clearInterval(activeRun.heartbeat);
+  activeRun.settlement?.abort();
+  if (!activeRun.result) {
+    navigator.sendBeacon('/api/leave', JSON.stringify({ id: activeRun.id, session }));
+  }
+  activeRun = undefined;
+}
+window.addEventListener('pagehide', leaveRun);
+window.addEventListener('pageshow', (event) => { if (event.persisted) location.replace('/'); });
 
 async function settleRun({ phase, score }) {
   const run = activeRun;
   if (!run || run.settlement) return;
   run.settlement = new AbortController();
   const { signal } = run.settlement;
-  const result = await leaderboard.settle(run.phone, score);
-  if (signal.aborted) {
-    if (!showingGame) renderLeaderboard();
+  let result;
+  try {
+    result = await activityRequest('settle', { id: run.id, score });
+  } catch (error) {
+    if (signal.aborted) return;
+    run.settlement = undefined;
+    const retry = document.getElementById('settlement-retry');
+    retry.querySelector('p').textContent = '結算未確認。' + error.message;
+    retry.querySelector('button').onclick = () => { retry.close(); void settleRun({ phase, score }); };
+    retry.showModal();
     return;
   }
+  if (signal.aborted) return;
+  run.result = result;
+  clearInterval(run.heartbeat);
   await showSettlement(result, phase, signal, () => fadeBackgroundMusic(0));
   if (!signal.aborted) {
     run.returnAfterSettlement = true;
@@ -120,12 +122,14 @@ function showCurrentView({ startingGame = false } = {}) {
     gameController?.setActive(true);
   } else {
     const fadeIn = activeRun?.returnAfterSettlement;
-    const standingPhone = fadeIn ? activeRun.phone : undefined;
-    activeRun?.settlement?.abort();
-    activeRun = undefined;
+    const settledRows = fadeIn && activeRun.result?.rankings;
+    leaveRun();
     hideSettlement();
     gameController?.setActive(false);
-    renderLeaderboard(undefined, standingPhone);
+    if (settledRows) renderLeaderboard(settledRows);
+    else void activityRequest('rankings').then((rows) => {
+      if (!showingGame && !getPlayerPhone()) renderLeaderboard(rows);
+    }).catch((error) => { activityError.textContent = error.message; });
     setBackgroundMusic('./assets/music/10-winter_tale.mp3', fadeIn ? 0 : lobbyVolume);
     if (fadeIn) fadeBackgroundMusic(lobbyVolume);
     if (switching) enterGame.focus({ preventScroll: true });
@@ -140,7 +144,7 @@ function closeEntryIntro() {
 }
 
 async function startGame() {
-  if (entry || showingGame) return;
+  if (starting || entry || showingGame) return;
   const phone = getPlayerPhone();
   if (!phone) {
     openPhoneDialog(startGame);
@@ -148,9 +152,20 @@ async function startGame() {
   }
 
   const preview = new URLSearchParams(location.search).get('intro') === 'preview';
-  activeRun = { phone, preview };
-  const totalPlays = defaultPlayCount + (preview ? 0 : readLocalPlays()) + 1;
   const playChime = prepareEntryChime();
+  activityError.textContent = '';
+  starting = true;
+  let opened;
+  try {
+    opened = await activityRequest('start', { phone });
+  } catch (error) {
+    activityError.textContent = error.message;
+    return;
+  } finally { starting = false; }
+  const { id, totalPlays } = opened;
+  activeRun = { id, phone, preview, heartbeat: setInterval(() => {
+    void activityRequest('heartbeat', { id }).catch((error) => { gameAnnouncement.textContent = error.message; });
+  }, 15000) };
   lobby.inert = true;
   gameView.inert = true;
   const current = openEntryIntro({ totalPlays, onGiftOpen: playChime });
@@ -226,7 +241,7 @@ window.addEventListener('popstate', () => {
   if (entry) {
     closeEntryIntro();
     if (!showingGame) {
-      activeRun = undefined;
+      leaveRun();
       clearPlayerPhone();
       fadeBackgroundMusic(lobbyVolume);
       enterGame.focus({ preventScroll: true });

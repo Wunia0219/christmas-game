@@ -1,5 +1,6 @@
 import { reducedMotion } from '../shared/motion.js';
-import { formatScore, isPlayerPhone, leaderboard } from '../ranking/leaderboard.js';
+import { formatScore, isPlayerPhone } from '../ranking/leaderboard.js';
+import { activityRequest } from '../activity/client.js';
 
 const phone = document.getElementById('player-phone');
 const phoneDialog = document.getElementById('phone-dialog');
@@ -70,9 +71,9 @@ phone.form.addEventListener('submit', (event) => {
   renderPhonePreview();
   if (confirmedPhone) {
     const playerPhone = confirmedPhone;
-    void leaderboard.register(playerPhone).then((rankings) => {
-      renderLeaderboard(rankings, playerPhone);
-    });
+    void activityRequest('register', { phone: playerPhone }).then((rankings) => {
+      if (playerPhone === confirmedPhone) renderLeaderboard(rankings);
+    }).catch((error) => { document.getElementById('activity-error').textContent = error.message; });
   }
 
   if (onPhoneConfirmed && confirmedPhone) {
@@ -140,19 +141,16 @@ const bottomPauseMs = 2000;
 
 let animation;
 let animatedDistance;
-let standingPhone = '';
-
-export function renderLeaderboard(rankings = leaderboard.rankings(), playerPhone = standingPhone) {
-  standingPhone = playerPhone;
+export function renderLeaderboard(rankings) {
   const [first, ...others] = rankings;
   firstScore.textContent = formatScore(first.score);
   firstPlayer.textContent = first.label;
-  firstPlayer.parentElement.classList.toggle('leaderboard-current', Boolean(first.phone && first.phone === standingPhone));
-  rows.replaceChildren(...others.map(({ rank, label, score, phone }) => {
+  firstPlayer.parentElement.classList.toggle('leaderboard-current', first.current);
+  rows.replaceChildren(...others.map(({ rank, label, score, current }) => {
     const row = document.createElement('tr');
     if (rank === 2) row.classList.add('leaderboard-silver');
     if (rank === 3) row.classList.add('leaderboard-bronze');
-    if (phone && phone === standingPhone) row.classList.add('leaderboard-current');
+    if (current) row.classList.add('leaderboard-current');
     const name = document.createElement('th');
     name.scope = 'row';
     name.textContent = label;
