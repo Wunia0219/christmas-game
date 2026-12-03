@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { activityResponse } from '../cloud/worker.mjs';
+import { firestore } from '../cloud/firestore.mjs';
 
 test('cloud gate persists one binding across competing requests and enforces closure and release', async () => {
   let state = {}, game, version = 0;
@@ -63,4 +64,65 @@ test('cloud gate persists one binding across competing requests and enforces clo
   session = closed.session;
   session = (await manage('open')).session;
   assert.equal((await call('register', { phone })).rankings[0].score, 360);
+});
+
+test('test and production use separate Firestore documents and the admin viewer only reads its own data', async (t) => {
+  const origin = 'https://stage.example';
+  const shared = { ACTIVITY_SECRET: 'integration-test', FIREBASE_PROJECT_ID: 'demo-xmas', FIREBASE_API_KEY: 'mock' };
+  const stage = { ...shared, ACTIVITY_ENVIRONMENT: 'test' };
+  const production = { ...shared, ACTIVITY_ENVIRONMENT: 'production' };
+  const documents = new Map();
+  const calls = [];
+  t.mock.method(globalThis, 'fetch', async (address, options) => {
+    const url = new URL(address);
+    if (url.hostname === 'identitytoolkit.googleapis.com') return Response.json({ idToken: 'mock', expiresIn: 3600 });
+    assert.equal(url.hostname, 'firestore.googleapis.com');
+    assert.match(url.pathname, /^\/v1\/projects\/demo-xmas\/databases\/\(default\)\/documents\/activity\/(control|production)$/);
+    const id = url.pathname.split('/').at(-1);
+    const doc = documents.get(id);
+    const method = options.method ?? 'GET';
+    calls.push([method, id]);
+    if (method === 'PATCH') {
+      const { fields } = JSON.parse(options.body);
+      documents.set(id, { fields: { ...doc?.fields, ...fields }, updateTime: new Date().toISOString() });
+      return Response.json({});
+    }
+    if (!doc) return Response.json({}, { status: 404 });
+    return Response.json(url.searchParams.has('mask.fieldPaths')
+      ? { ...doc, fields: { control: doc.fields.control } } : doc);
+  });
+  function request(env, route, body, { admin = true, cookie = '', session = '' } = {}) {
+    return activityResponse(new Request(origin + '/api/' + route, {
+      method: body ? 'POST' : 'GET', headers: { Origin: origin, Cookie: cookie, 'X-Activity-Session': session },
+      body: body ? JSON.stringify(body) : undefined,
+    }), env, firestore(env), async () => admin);
+  }
+  const postAdmin = (env, action, session = null) => request(env, 'admin', { action, session });
+  const { password } = await (await postAdmin(stage, 'password')).json();
+  const { session } = await (await postAdmin(stage, 'open')).json();
+  const status = await request(stage, 'status', null, { admin: false });
+  const cookie = status.headers.get('Set-Cookie').split(';')[0];
+  const player = { admin: false, cookie, session };
+  assert.equal((await request(stage, 'unlock', { password }, player)).status, 200);
+  const phone = '0900000001';
+  assert.equal((await request(stage, 'register', { phone, name: '測試玩家' }, player)).status, 200);
+  const { id } = await (await request(stage, 'start', { phone }, player)).json();
+  assert.equal((await request(stage, 'settle', { id, score: 90 }, player)).status, 200);
+  await postAdmin(stage, 'close', session);
+  assert.deepEqual(await (await request(stage, 'admin/data')).json(), {
+    environment: 'test', totalPlays: 1, players: [{ name: '測試玩家', rank: 1, score: 90 }],
+  });
+  assert.equal((await request(stage, 'admin/data', null, player)).status, 403);
+  assert.equal((await request(stage, 'admin/data', {}, {})).status, 405);
+  const beforeRead = calls.length;
+  assert.deepEqual(await (await request(production, 'admin/data')).json(), {
+    environment: 'production', totalPlays: 0, players: [],
+  });
+  assert.deepEqual(calls.slice(beforeRead), [['GET', 'production']]);
+  assert.deepEqual([...documents.keys()], ['control']);
+  assert.equal((await postAdmin(production, 'password')).status, 200);
+  assert.deepEqual([...documents.keys()], ['control', 'production']);
+  assert.equal((await (await request(stage, 'admin/data')).json()).players[0].score, 90);
+  assert.equal((await (await request(production, 'admin/data')).json()).players.length, 0);
+  assert.throws(() => firestore({ ...shared, ACTIVITY_ENVIRONMENT: 'unknown' }), /Invalid activity environment/);
 });

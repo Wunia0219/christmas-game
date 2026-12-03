@@ -1,4 +1,6 @@
-// The Firebase Auth identity is restricted to one document by Firestore rules.
+import { activityDocument } from '../scripts/activity-environment.mjs';
+
+// Firestore rules restrict the service identity to the activity documents.
 let cachedLogin;
 async function login(env) {
   if (cachedLogin && Date.now() < cachedLogin.until) return cachedLogin.token;
@@ -15,7 +17,7 @@ async function login(env) {
 
 export function firestore(env) {
   const url = 'https://firestore.googleapis.com/v1/projects/' + env.FIREBASE_PROJECT_ID +
-    '/databases/(default)/documents/activity/control';
+    '/databases/(default)/documents/activity/' + activityDocument(env.ACTIVITY_ENVIRONMENT);
   async function headers() { return { Authorization: 'Bearer ' + await login(env), 'Content-Type': 'application/json' }; }
   return {
     async read(includeGame = false) {

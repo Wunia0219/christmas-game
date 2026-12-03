@@ -24,11 +24,16 @@ html:has(.activity-admin) { height: auto; overflow: auto; }
 .activity-card h1, .activity-card h2 { margin: 0 0 18px; }
 .activity-card p { margin: 8px 0; line-height: 1.6; }
 .activity-card .activity-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 22px; }
-.activity-card button { border: 1px solid #bba581; border-radius: 6px; padding: 10px 16px; background: #f4d89d; color: #202630; font: inherit; font-weight: 700; cursor: pointer; }
+.activity-card button, #refresh-gate { border: 1px solid #bba581; border-radius: 6px; padding: 10px 16px; background: #f4d89d; color: #202630; font: inherit; font-weight: 700; cursor: pointer; }
 .activity-card button:disabled { opacity: .6; cursor: wait; }
 .activity-card dialog::backdrop { background: #081421b8; }
 .lobby-entry #activity-error:empty { display: none; }
 .device-settings { border-top: 1px solid #695e50; margin-top: 24px; padding-top: 22px; }
+.admin-data-table { width: 100%; border-collapse: collapse; text-align: start; }
+.admin-data-table :is(th, td) { padding: 8px; border-bottom: 1px solid #695e50; }
+.admin-data-table th { text-align: start; }
+.admin-data-table :is(th, td):last-child { text-align: end; }
+.admin-data-table td:nth-child(2) { overflow-wrap: anywhere; }
 #new-password { display: block; font: 700 1.35rem var(--mono); letter-spacing: .12em; }
 #device-unlock { display: grid; gap: 10px; width: min(100%, 19rem); margin: 0 auto 18px; padding: 20px; background: #162738; border-radius: 10px; }
 #device-unlock input, #device-unlock button { padding: 10px; border-radius: 5px; font: inherit; }

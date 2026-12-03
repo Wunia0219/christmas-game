@@ -2,9 +2,10 @@ import { copyFile, mkdir, readdir, readFile, unlink, writeFile } from 'node:fs/p
 import { createServer } from 'node:http';
 import { extname } from 'node:path';
 import { createActivity, serveApi } from './activity.mjs';
+import { activityDocument, productionWorkerOrigin } from './activity-environment.mjs';
 
 const root = new URL('../', import.meta.url);
-const [mode, portArgument] = process.argv.slice(2);
+const [mode, portArgument, environment = 'test'] = process.argv.slice(2);
 const dist = new URL(mode === 'cloud' ? '.cloud-site/' : 'dist/', root);
 const files = new Map([
   ['index.html', 'index.html'],
@@ -65,7 +66,7 @@ if (mode === 'build' || mode === 'cloud') {
     const redirects = new URL('_redirects', dist);
     if (process.env.CLOUD_API_ORIGIN) {
       const origin = new URL(process.env.CLOUD_API_ORIGIN);
-      if (origin.protocol !== 'https:' || origin.href !== origin.origin + '/') throw Error('Invalid CLOUD_API_ORIGIN');
+      if (origin.href !== productionWorkerOrigin + '/') throw Error('Netlify requires the production activity Worker');
       await writeFile(redirects, '/api/* ' + origin.origin + '/api/:splat 200!\n/admin ' + origin.origin + '/admin/ 302\n');
     } else {
       await unlink(redirects).catch(error => { if (error.code !== 'ENOENT') throw error; });
@@ -74,7 +75,8 @@ if (mode === 'build' || mode === 'cloud') {
   console.log('Built', dist.pathname);
 } else if (mode === 'dev' || mode === 'preview') {
   const port = Number(portArgument ?? 4276);
-  const activity = createActivity();
+  activityDocument(environment);
+  const activity = createActivity(undefined, undefined, undefined, { environment, includeSamples: environment === 'test' });
   function listen(listenPort, isAdmin) {
     const server = createServer(async (request, response) => {
       if (!['127.0.0.1', 'localhost'].some((host) => request.headers.host === host + ':' + listenPort)) {

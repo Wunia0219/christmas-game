@@ -10,11 +10,14 @@
 | --- | --- |
 | `npm ci` | 依鎖定版本安裝依賴 |
 | `npm run dev` | 在固定測試網址執行開發版本 |
+| `npm run dev:production` | 在獨立本機程序模擬正式環境，排行榜與遊玩次數從零開始 |
 | `npm test` | 檢查關卡、碰撞、操作、計分與本機儲存 |
 | `npm run build` | 將可發布的靜態網站產生到 `dist/`，清除舊版執行檔與素材 |
 | `npm run preview` | 在相同測試網址預覽建置結果 |
 
 玩家頁固定使用 `http://127.0.0.1:4276/`，管理頁固定使用 `http://127.0.0.1:4277/`，只監聽本機。開發與預覽共用這組網址，切換模式時先停止原服務。伺服器啟動時活動預設關閉。
+
+正式環境的本機模擬使用 `http://127.0.0.1:4280/`，管理頁是 `http://127.0.0.1:4281/`。兩個本機程序使用各自的記憶體資料。
 
 在管理頁產生活動密碼並開放活動。同事在現場瀏覽器輸入一次即可綁定，輪替玩家或重新整理會沿用授權。其他瀏覽器無法再綁定，也無法讀榜、開局或送分。在管理頁更換密碼會保留現場授權；要換設備時，請先解除綁定，再用有效密碼啟用新設備。未結算的局會在解除綁定時作廢。
 
@@ -35,6 +38,8 @@
 
 開局、讀榜和結算均由伺服器檢查活動狀態及場次。玩家離場會釋出未完成的局，連續 90 秒無心跳也會釋出，以免中斷連線的分頁卡住預定關閉。
 
+未綁定的玩家頁初次載入時查一次活動狀態，之後可手動重新整理。已綁定且可見的玩家頁會定期確認授權。後台的「重新整理狀態」更新活動狀態，「查閱玩家資料」唯讀列出該環境已登記的玩家名稱、名次、累計分數和遊玩次數。
+
 ## 檔案導覽
 
 | 位置 | 修改內容 |
@@ -53,12 +58,14 @@
 
 ## Netlify 手動發布
 
-此專案的 GitHub `main` 用於保存開發進度，Netlify 正式站採手動部署。預設建置的靜態頁需要同源的活動 API。手動發布前，可設定 `CLOUD_API_ORIGIN` 為已驗收的 HTTPS Worker 網址再執行 `npm run build`，建置會產生 Netlify 的 API 代理與管理頁轉址。
+此專案的 GitHub `main` 用於保存開發進度，Netlify 正式站採手動部署。預設建置的靜態頁需要同源的活動 API。手動發布前，將 `CLOUD_API_ORIGIN` 設為 `https://ds-xmas-activity-production.nini900219.workers.dev` 再執行 `npm run build`，建置會產生 Netlify 的 API 代理與管理頁轉址。建置會檢查是否指定正式 Worker。
 
 ## 雲端活動控制
 
 測試站為 [玩家頁](https://ds-xmas-activity.nini900219.workers.dev/) 與 [管理頁](https://ds-xmas-activity.nini900219.workers.dev/admin/)。管理員用指定 Google 帳號登入，可更換六碼密碼、開關活動及解除綁定。公開頁面會在下次狀態更新時退出，所有玩家資料請求均檢查即時授權。
 
-活動設定和遊戲資料存於 `ds-xmas` 專案台灣區 Firestore 的 `activity/control`。查詢入口狀態時只取活動設定。更新時核對文件版本，同時啟用的兩個瀏覽器只有一個可成功，結算重送也只會加一次分。Worker 的 Firebase Auth 專用帳號由 `firestore.rules` 以 UID 限定為只可讀寫該文件。Worker Secrets 保存 `STORE_EMAIL`、`STORE_PASSWORD` 和簽章用的 `ACTIVITY_SECRET`。重新部署時沿用金鑰，才能保留手機號碼與玩家紀錄的對應、既有密碼及裝置憑證。
+測試與正式環境使用 `ds-xmas` 專案台灣區的同一個 Firestore 資料庫。測試 Worker 的 `ACTIVITY_ENVIRONMENT=test` 固定使用原有的 `activity/control`。正式 Worker 使用 Wrangler 的 `production` 環境，固定使用 `activity/production`。正式文件第一次開啟時從空資料起算，各環境各自保留活動密碼、綁定裝置與成績。
 
-依序執行 `npm test` 和 `npx wrangler deploy --dry-run` 可驗證測試與建置。手動執行 `npx wrangler deploy` 會更新獨立的 Cloudflare 測試站。Firebase 規則可在該專案的 Firestore「規則」頁發布。
+查詢入口狀態時只取活動設定。更新時核對文件版本，確保裝置綁定和結算正確。Firestore 規則只允許 Worker 專用帳號存取這兩個文件。各 Worker 設定自己的 `ACTIVITY_SECRET`，並設定 `STORE_EMAIL` 和 `STORE_PASSWORD`。正式 Worker 還需設定 `FIREBASE_API_KEY`，並將正式 Worker 網域加入 Firebase Authentication 授權網域。重新發布時沿用各環境原有的簽章金鑰，保留手機號碼對應、既有活動密碼及裝置憑證。
+
+依序執行 `npm test`、`npx wrangler deploy --dry-run` 和 `npx wrangler deploy --env production --dry-run` 可驗證測試及兩個環境的建置。正式上線時，先發布 Firestore 規則、設定正式 Worker 的憑證與 Firebase 授權網域，再驗收正式 Worker 和 Netlify 代理。

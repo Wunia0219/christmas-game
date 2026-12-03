@@ -1,11 +1,10 @@
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
-import { createActivity } from '../scripts/activity.mjs';
+import { createActivity, isAdminPath } from '../scripts/activity.mjs';
 import { firestore } from './firestore.mjs';
 
 const googleKeys = createRemoteJWKSet(new URL('https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com'));
 const cookieName = '__Host-ds_xmas_device';
-const controlRoutes = new Set(['/api/status', '/api/admin', '/api/unlock']);
 
 async function isAdmin(request, env) {
   const bearer = request.headers.get('Authorization')?.match(/^Bearer (\S+)$/);
@@ -25,7 +24,10 @@ export async function activityResponse(request, env, store = firestore(env), ver
   const method = request.method;
   const headers = new Headers({ 'Cache-Control': 'private, no-store', 'Vary': 'Cookie, Authorization' });
   const reply = (code, data) => Response.json(data, { status: code, headers });
-  if (path === '/api/admin' && !await verifyAdmin(request, env)) return reply(403, { error: '限活動管理員登入。' });
+  const adminPath = isAdminPath(path);
+  if (adminPath && !await verifyAdmin(request, env)) return reply(403, { error: '限活動管理員登入。' });
+  const readingDatabase = path === '/api/admin/data';
+  if (readingDatabase && method !== 'GET') return reply(405, { error: '此功能僅供查閱。' });
   if (method === 'POST' && ![url.origin, env.PLAYER_ORIGIN].includes(request.headers.get('Origin'))) {
     return reply(403, { error: '來源不符。' });
   }
@@ -50,18 +52,19 @@ export async function activityResponse(request, env, store = firestore(env), ver
       '; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=2592000');
   }
   const expected = request.headers.get('X-Activity-Session') ?? data.session;
-  const isPlayerData = !controlRoutes.has(path);
+  const isPlayerData = !adminPath && path !== '/api/status' && path !== '/api/unlock';
   const playerAuthorized = state => state.session && state.session === expected && state.binding?.device === device;
   for (let attempt = 0; attempt < 5; attempt++) {
-    let { state, version, game } = await store.read();
+    let { state, version, game } = await store.read(readingDatabase);
     if (isPlayerData && !playerAuthorized(state)) {
       return reply(403, { error: '此裝置尚未取得活動授權。' });
     }
-    const includeGame = Boolean(state.session && (isPlayerData || path === '/api/admin' || state.closing));
+    const includeGame = !readingDatabase && Boolean(state.session && (isPlayerData || adminPath || state.closing));
     if (includeGame) ({ state, version, game } = await store.read(true));
     const activity = createActivity(Date.now, state, value => mac('password', value), {
-      game, includeSamples: false, playerKey: phone => mac('player', phone).toString('hex'),
+      game, environment: env.ACTIVITY_ENVIRONMENT, includeSamples: false, playerKey: phone => mac('player', phone).toString('hex'),
     });
+    if (readingDatabase) return reply(...activity.handle(path, method));
     const before = JSON.stringify(activity.snapshotControl());
     const gameBefore = includeGame ? JSON.stringify(activity.snapshotGame()) : undefined;
     let throttle = state.throttle ?? null;

@@ -8,9 +8,13 @@
 <body class="activity-admin">
   <main class="activity-card">
     <h1>活動管理</h1>
+    <p id="environment"></p>
     <p id="state" role="status">讀取中…</p>
     <p id="runs"></p>
-    <div class="activity-actions"><button id="toggle" disabled>開放活動</button></div>
+    <div class="activity-actions">
+      <button id="toggle" disabled>開放活動</button>
+      <button id="refresh-status">重新整理狀態</button>
+    </div>
     <section class="device-settings" aria-labelledby="device-title">
       <h2 id="device-title">現場裝置</h2>
       <p id="device-state">讀取中…</p>
@@ -20,6 +24,15 @@
         <button id="generate" disabled>產生活動密碼</button>
         <button id="release" disabled>解除裝置綁定</button>
       </div>
+    </section>
+    <section class="device-settings" aria-labelledby="data-title">
+      <h2 id="data-title">資料庫</h2>
+      <div class="activity-actions"><button id="read-data" disabled>查閱玩家資料</button></div>
+      <p id="data-status" role="status"></p>
+      <table id="data-table" class="admin-data-table" aria-labelledby="data-title" hidden>
+        <thead><tr><th scope="col">名次</th><th scope="col">玩家</th><th scope="col">累計分數</th></tr></thead>
+        <tbody></tbody>
+      </table>
     </section>
     <p id="error" role="alert"></p>
     <dialog id="confirm" aria-labelledby="warning">

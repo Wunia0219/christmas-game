@@ -10,9 +10,21 @@
   "observability": { "enabled": false },
   "assets": { "directory": ".cloud-site", "binding": "ASSETS", "run_worker_first": ["/api/*"] },
   "vars": {
+    "ACTIVITY_ENVIRONMENT": "test",
     "FIREBASE_PROJECT_ID": "ds-xmas",
     "FIREBASE_API_KEY": "AIzaSyDJbHfSeeiA3PKuMtO9R4kmO_J0HGAfTIQ",
-    "ADMIN_EMAIL": "nini900219@gmail.com",
-    "PLAYER_ORIGIN": "https://ds-xmas.netlify.app"
+    "ADMIN_EMAIL": "nini900219@gmail.com"
+  },
+  "env": {
+    "production": {
+      "name": "ds-xmas-activity-production",
+      "secrets": { "required": ["FIREBASE_API_KEY", "STORE_EMAIL", "STORE_PASSWORD", "ACTIVITY_SECRET"] },
+      "vars": {
+        "ACTIVITY_ENVIRONMENT": "production",
+        "FIREBASE_PROJECT_ID": "ds-xmas",
+        "ADMIN_EMAIL": "nini900219@gmail.com",
+        "PLAYER_ORIGIN": "https://ds-xmas.netlify.app"
+      }
+    }
   }
 }

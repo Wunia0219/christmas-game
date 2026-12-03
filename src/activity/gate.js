@@ -5,6 +5,7 @@ const title = document.getElementById('gate-title');
 const form = document.getElementById('device-unlock');
 const input = document.getElementById('device-password');
 const note = document.getElementById('gate-note');
+document.getElementById('refresh-gate').addEventListener('click', () => location.reload());
 let openSession;
 let submitting = false;
 function showGate(state) {
@@ -50,7 +51,7 @@ async function refreshActivity() {
   } catch {
     if (!session) {
       showGate({ session: null, bound: false });
-      note.textContent = '連線中斷，正在重試。';
+      note.textContent = '連線中斷，請重新整理。';
     }
     return;
   }
@@ -77,6 +78,6 @@ async function refreshActivity() {
   }
 }
 await checkActivity();
-setInterval(() => { if (!document.hidden) void checkActivity(); }, 4000);
-window.addEventListener('pageshow', checkActivity);
-document.addEventListener('visibilitychange', () => { if (!document.hidden) void checkActivity(); });
+setInterval(() => { if (session && !document.hidden) void checkActivity(); }, 4000);
+window.addEventListener('pageshow', (event) => { if (event.persisted) void checkActivity(); });
+document.addEventListener('visibilitychange', () => { if (session && !document.hidden) void checkActivity(); });

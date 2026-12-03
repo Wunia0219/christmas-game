@@ -3,7 +3,7 @@ import { isPlayerPhone, rankPlayers } from '../src/ranking/leaderboard.js';
 
 // 開發用資料只存在本機伺服器記憶體。每次開放的場次都有獨立識別碼。
 export function createActivity(now = Date.now, control = {}, hashPassword = (value) => createHash('sha256').update(value).digest(),
-  { game = {}, playerKey = value => value, includeSamples = true } = {}) {
+  { game = {}, playerKey = value => value, includeSamples = true, environment = 'test' } = {}) {
   const players = new Map(game.players);
   const runs = new Map(game.runs);
   let session = control.session ?? null;
@@ -35,11 +35,22 @@ export function createActivity(now = Date.now, control = {}, hashPassword = (val
     }));
   }
 
+  function databaseView() {
+    return {
+      environment,
+      totalPlays: plays,
+      players: rankPlayers([...players.values()], false).map(({ label, rank, score }) => ({ name: label, rank, score })),
+    };
+  }
+
   function handle(path, method, data = {}, expectedSession, device = null) {
+    if (path === '/api/admin/data') {
+      return method === 'GET' ? [200, databaseView()] : [405, { error: '此功能僅供查閱。' }];
+    }
     const active = activeCount();
     const status = () => ({ session, closing });
     const authorized = Boolean(binding && binding.device === device);
-    const admin = () => ({ ...status(), active: activeCount(), passwordVersion, bindingId: binding?.id ?? null });
+    const admin = () => ({ ...status(), environment, active: activeCount(), passwordVersion, bindingId: binding?.id ?? null });
     if (path === '/api/status' && method === 'GET') {
       return [200, { ...status(), bound: Boolean(session && binding), authorized: Boolean(session && authorized) }];
     }
@@ -164,10 +175,14 @@ function browserDevice(request, response, issue) {
   return id;
 }
 
+export function isAdminPath(path) {
+  return path === '/api/admin' || path === '/api/admin/data';
+}
+
 export async function serveApi(request, response, activity, path, adminPort) {
   let status = 400, result = { error: '無效的請求' };
   try {
-    if (adminPort !== (path === '/api/admin')) {
+    if (adminPort !== isAdminPath(path)) {
       status = 404;
     } else if (request.method === 'POST' && request.headers.origin !== 'http://' + request.headers.host) {
       status = 403;
