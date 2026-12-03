@@ -67,7 +67,7 @@ async function settleRun({ phase, score }) {
     if (signal.aborted) return;
     run.settlement = undefined;
     const retry = document.getElementById('settlement-retry');
-    retry.querySelector('p').textContent = '結算未確認。' + error.message;
+    retry.querySelector('p').textContent = '還沒確認這局的成績。' + error.message;
     retry.querySelector('button').onclick = () => { retry.close(); void settleRun({ phase, score }); };
     retry.showModal();
     return;
@@ -91,8 +91,8 @@ function loadGame() {
     })
     .catch((error) => {
       console.error(error);
-      gameAnnouncement.textContent = '遊戲載入失敗';
-      document.getElementById('message').textContent = '遊戲載入失敗';
+      gameAnnouncement.textContent = '遊戲載入失敗，請重新載入。';
+      document.getElementById('message').textContent = '遊戲載入失敗，請重新載入。';
       document.getElementById('overlay').hidden = false;
       document.getElementById('action-label').textContent = '重新載入';
       const action = document.getElementById('action');
@@ -115,7 +115,7 @@ function showCurrentView({ startingGame = false } = {}) {
   gameView.hidden = !inGame;
   root.classList.toggle('lobby-page', !inGame);
   theme.content = inGame ? '#ecdec7' : '#0d2235';
-  document.title = inGame ? 'Giraffe 打磚塊 | 東勢長頸鹿美語' : '聖誕打磚塊大廳 | 東勢長頸鹿美語';
+  document.title = inGame ? '聖誕打磚塊 | 東勢長頸鹿美語' : '聖誕打磚塊大廳 | 東勢長頸鹿美語';
   window.scrollTo(0, 0);
 
   if (inGame) {

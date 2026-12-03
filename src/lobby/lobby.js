@@ -25,7 +25,7 @@ export function getPlayerPhone() {
 }
 
 function renderPlayerPreview() {
-  playerPreview.textContent = confirmedPlayer?.name ?? '選擇玩家';
+  playerPreview.textContent = confirmedPlayer?.name ?? '輸入手機號碼';
   playerPreview.classList.toggle('player-placeholder', !confirmedPlayer);
 }
 
@@ -40,6 +40,7 @@ function clearPhoneDraft() {
   name.disabled = name.hidden = nameTitle.hidden = true;
   phone.required = false;
   phone.readOnly = name.readOnly = submit.disabled = false;
+  submit.textContent = '繼續';
   phoneHint.textContent = defaultPhoneHint;
 }
 
@@ -60,7 +61,7 @@ export function openPhoneDialog(onConfirmed) {
   if (phoneDialog.open) return;
   onPhoneConfirmed = onConfirmed;
   phone.required = Boolean(onConfirmed);
-  phoneHint.textContent = onConfirmed ? '請先填寫手機號碼，再開始遊戲。' : defaultPhoneHint;
+  phoneHint.textContent = defaultPhoneHint;
   phoneDialog.showModal();
   placePhoneDialog();
   // 在點擊事件內聚焦才能叫出手機鍵盤。
@@ -104,7 +105,8 @@ phone.form.addEventListener('submit', async (event) => {
       phone.disabled = phoneStep.hidden = phoneTitle.hidden = true;
       name.disabled = name.hidden = nameTitle.hidden = false;
       name.required = true;
-      phoneHint.textContent = '名稱會顯示在排行榜。';
+      phoneHint.textContent = '第一次玩？取個名字吧！這個名字會顯示在排行榜上。';
+      submit.textContent = '完成';
       name.focus({ preventScroll: true });
       return;
     }
@@ -116,7 +118,7 @@ phone.form.addEventListener('submit', async (event) => {
     clearPhoneDraft();
     startGame?.();
   } catch (error) {
-    if (lookup === request) phoneHint.textContent = error.name === 'TimeoutError' ? '連線逾時，請重試。' : error.message;
+    if (lookup === request) phoneHint.textContent = error.message;
   } finally {
     if (lookup === request) {
       lookup = undefined;
@@ -184,7 +186,7 @@ let animatedDistance;
 export function renderLeaderboard(rankings) {
   const [first, ...others] = rankings;
   firstScore.textContent = first ? formatScore(first.score) : '';
-  firstPlayer.textContent = first?.label ?? '尚無玩家';
+  firstPlayer.textContent = first?.label ?? '還沒有人上榜';
   firstPlayer.parentElement.classList.toggle('leaderboard-current', Boolean(first?.current));
   rows.replaceChildren(...others.map(({ rank, label, score, current }) => {
     const row = document.createElement('tr');

@@ -139,8 +139,8 @@ function drawSettlementBoard(ctx, result, phase, elapsed, reduced) {
   inset.addColorStop(1, '#1c191b');
   box(ctx, 40, 70, 480, 86, 3, inset, '#76593f');
   let scoreLabel = '本局得分';
-  if (score && t >= scoreLands) scoreLabel = '本局 ' + formatScore(score) + ' 分已轉入';
-  else if (score && t >= transferStarts) scoreLabel = '本局待轉入';
+  if (score && t >= scoreLands) scoreLabel = '本局加了 ' + formatScore(score) + ' 分';
+  else if (score && t >= transferStarts) scoreLabel = '正在累計分數…';
   text(ctx, scoreLabel, 280, 90, 15, '#f6ce80');
   const earned = remaining ? '+' + formatScore(remaining) : '0';
   ctx.globalAlpha = entrance * smooth(progress(t, 240, 210));
@@ -154,7 +154,7 @@ function drawSettlementBoard(ctx, result, phase, elapsed, reduced) {
   ctx.fillRect(40, 195, 480, 1);
   text(ctx, '名次', 75, 182, 15, '#d1c7b6');
   text(ctx, '玩家', 119, 182, 15, '#d1c7b6', 'left');
-  text(ctx, '累積分數', 493, 182, 15, '#d1c7b6', 'right');
+  text(ctx, '累計分數', 493, 182, 15, '#d1c7b6', 'right');
   // 視窗捲過途中名次，玩家名牌只移動一列。
   const step = 54, center = 280;
   const direction = Math.sign(change);
@@ -206,7 +206,7 @@ export async function showSettlement(result, phase, signal, onReturnSoon) {
   const reduced = reducedMotion.matches;
   panel.hidden = false;
   panel.focus({ preventScroll: true });
-  announcement.textContent = END_MESSAGES[phase] + '。本局加 ' + formatScore(result.score) +
+  announcement.textContent = END_MESSAGES[phase] + '。本局得到 ' + formatScore(result.score) +
     ' 分，累計 ' + formatScore(result.current.score) + ' 分，目前第 ' + result.current.rank + ' 名。';
   const ctx = canvas.getContext('2d');
   const start = performance.now();

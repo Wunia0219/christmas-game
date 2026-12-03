@@ -1,4 +1,4 @@
-import { joinSession, session } from './client.js';
+import { activityRequest, joinSession, session } from './client.js';
 
 const gate = document.getElementById('activity-gate');
 const title = document.getElementById('gate-title');
@@ -12,10 +12,10 @@ function showGate(state) {
   const canUnlock = Boolean(state.session && !state.bound);
   if (state.session !== openSession || !canUnlock) {
     input.value = '';
-    note.textContent = state.bound ? '請到現場裝置遊玩。' : '';
+    note.textContent = '';
   }
   openSession = state.session;
-  title.textContent = !state.session ? '活動尚未開放' : state.bound ? '已有現場裝置' : '現場裝置啟用';
+  title.textContent = !state.session ? '活動尚未開放' : state.bound ? '請在現場遊玩' : '現場遊玩';
   form.hidden = !canUnlock;
 }
 form.addEventListener('submit', async (event) => {
@@ -24,12 +24,9 @@ form.addEventListener('submit', async (event) => {
   submitting = true;
   form.querySelector('button').disabled = true;
   try {
-    const response = await fetch('/api/unlock', {
-      method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Activity-Session': openSession },
-      body: JSON.stringify({ password: input.value }), signal: AbortSignal.timeout(5000),
+    await activityRequest('unlock', { password: input.value }, {
+      activitySession: openSession, redirectOnInvalidSession: false,
     });
-    const result = await response.json();
-    if (!response.ok) throw Error(result.error);
     input.value = '';
     // An in-flight poll may still describe the unbound device.
     await checking;
@@ -51,7 +48,8 @@ async function refreshActivity() {
   } catch {
     if (!session) {
       showGate({ session: null, bound: false });
-      note.textContent = '連線中斷，請重新整理。';
+      title.textContent = '暫時連不上遊戲';
+      note.textContent = '請重新整理再試一次。';
     }
     return;
   }

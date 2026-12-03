@@ -34,7 +34,7 @@ const hardFlashDuration = 0.14;
 const ballFlashDuration = 0.26;
 const paddleImpactDuration = 0.11;
 const multiballScoreLift = 34;
-const buffNames = { wide: '球拍加長', guards: '底線保護', cannons: '雙側砲台' };
+const buffMessages = { wide: '球拍變長了！', guards: '底線有護盾了！', cannons: '雙側砲台啟動！' };
 const number = (value, digits) => String(value).padStart(digits, '0');
 
 function pulseStrength(progress) {
@@ -52,7 +52,7 @@ const screens = {
   playing: { status: '遊戲進行中' },
   'life-loss': { status: '漏接' },
   serve: { title: '再發一球', button: '發球 ↑' },
-  'level-clear': { status: '關卡完成', title: '關卡完成！', button: '下一關' },
+  'level-clear': { status: '通關了', title: '通關了！', button: '下一關' },
 };
 
 function showScorePopup({ width, height }, points, x, y) {
@@ -144,11 +144,11 @@ export async function initGame({ onRunStart, onRunEnd }) {
       return;
     }
     if (event === 'buff') {
-      announcement.textContent = `獲得${buffNames[payload]}。`;
+      announcement.textContent = buffMessages[payload];
       return;
     }
-    if (event === 'shrink') announcement.textContent = '球拍縮短。';
-    if (event === 'barrier-raise') announcement.textContent = '磚陣下方出現攔截平台。';
+    if (event === 'shrink') announcement.textContent = '球拍變短了。';
+    if (event === 'barrier-raise') announcement.textContent = '磚塊下方出現擋板。';
     if (event === 'tnt-explode') {
       scoringBlast = true;
       blasts.push({ ...payload, life: blastDuration });
@@ -160,7 +160,7 @@ export async function initGame({ onRunStart, onRunEnd }) {
       return;
     }
     if (event === 'extra-ball') {
-      announcement.textContent = `已釋放 ${spawnedBalls.length} 顆額外球。`;
+      announcement.textContent = `多球！場上多了 ${spawnedBalls.length} 顆球。`;
       for (const ball of spawnedBalls) ballFlashes.set(ball, ballFlashDuration);
     }
     const brick = payload;
@@ -307,7 +307,7 @@ export async function initGame({ onRunStart, onRunEnd }) {
     const wasPlaying = displayedPhase === 'playing' || displayedPhase === 'life-loss';
     displayedPhase = phase;
     frame.dataset.phase = phase;
-    if (phase === 'serve') announcement.textContent = `剩下 ${game.lives} 條命。等待發球，計時暫停。`;
+    if (phase === 'serve') announcement.textContent = `剩下 ${game.lives} 條命。計時暫停，發球後繼續。`;
     else if (settling) announcement.textContent = END_MESSAGES[game.phase];
     else if (screen) announcement.textContent = screen.status;
     launchCountdown.hidden = phase !== 'countdown';

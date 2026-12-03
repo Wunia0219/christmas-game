@@ -82,11 +82,12 @@ export function createActivity(now = Date.now, control = {}, hashPassword = (val
       } else return [400, { error: '未知的活動操作' }];
       return [200, admin()];
     }
-    if (!session || expectedSession !== session) return [403, { error: '活動尚未開放或場次已變更' }];
+    if (!session || expectedSession !== session) return [403, { error: '活動狀態已更新，請重新整理。' }];
     if (path === '/api/unlock' && method === 'POST') {
       if (authorized) return [200, {}];
-      if (!device) return [403, { error: '請允許此網站使用 Cookie 後重新整理。' }];
-      if (binding || closing) return [409, { error: '目前無法綁定新裝置。' }];
+      if (!device) return [403, { error: '請允許這個網站使用 Cookie，再重新整理。' }];
+      if (binding) return [409, { error: '請使用指定的現場裝置遊玩。' }];
+      if (closing) return [409, { error: '活動即將結束，暫時無法啟用遊戲。' }];
       const entered = typeof data.password === 'string' ? data.password.trim() : '';
       if (!passwordHash || !timingSafeEqual(hashPassword(entered), passwordHash)) {
         return [403, { error: '活動密碼錯誤，請重新輸入。' }];
@@ -94,12 +95,12 @@ export function createActivity(now = Date.now, control = {}, hashPassword = (val
       binding = { id: randomUUID(), device };
       return [200, {}];
     }
-    if (!authorized) return [403, { error: '此瀏覽器尚未取得活動裝置授權。' }];
+    if (!authorized) return [403, { error: '請使用指定的現場裝置遊玩。' }];
     if (path === '/api/rankings' && method === 'GET') return [200, rankings()];
     if (method !== 'POST') return [405, { error: '不支援的操作' }];
     if (path === '/api/register' || path === '/api/start') {
-      if (closing) return [409, { error: '活動即將關閉，已停止接受新局。' }];
-      if (!isPlayerPhone(data.phone)) return [400, { error: '手機號碼格式錯誤' }];
+      if (closing) return [409, { error: '活動即將結束，暫時無法開始新的一局。' }];
+      if (!isPlayerPhone(data.phone)) return [400, { error: '請確認手機號碼是 09 開頭的 10 碼數字。' }];
       const phone = playerKey(data.phone);
       let player = players.get(phone);
       if (!player?.name) {

@@ -29,7 +29,7 @@ export async function activityResponse(request, env, store = firestore(env), ver
   const readingDatabase = path === '/api/admin/data';
   if (readingDatabase && method !== 'GET') return reply(405, { error: '此功能僅供查閱。' });
   if (method === 'POST' && ![url.origin, env.PLAYER_ORIGIN].includes(request.headers.get('Origin'))) {
-    return reply(403, { error: '來源不符。' });
+    return reply(403, { error: '請從活動頁面進入遊戲。' });
   }
   if (!['GET', 'POST'].includes(method)) return reply(405, { error: '不支援的操作' });
   let data = {};
@@ -57,7 +57,7 @@ export async function activityResponse(request, env, store = firestore(env), ver
   for (let attempt = 0; attempt < 5; attempt++) {
     let { state, version, game } = await store.read(readingDatabase);
     if (isPlayerData && !playerAuthorized(state)) {
-      return reply(403, { error: '此裝置尚未取得活動授權。' });
+      return reply(403, { error: '請使用指定的現場裝置遊玩。' });
     }
     const includeGame = !readingDatabase && Boolean(state.session && (isPlayerData || adminPath || state.closing));
     if (includeGame) ({ state, version, game } = await store.read(true));
@@ -84,12 +84,12 @@ export async function activityResponse(request, env, store = firestore(env), ver
     if (!gameChanged && before === JSON.stringify(next) && throttle === (state.throttle ?? null)) return reply(code, result);
     if (await store.save({ ...next, throttle }, version, gameChanged ? nextGame : undefined)) return reply(code, result);
   }
-  return reply(409, { error: '活動剛剛有變動，請重試。' });
+  return reply(409, { error: '活動狀態剛更新，請再試一次。' });
 }
 
 export default {
   async fetch(request, env) {
     try { return await activityResponse(request, env); }
-    catch { return Response.json({ error: '活動服務暫時無法連線。' }, { status: 503, headers: { 'Cache-Control': 'no-store' } }); }
+    catch { return Response.json({ error: '連不上遊戲，請稍後再試。' }, { status: 503, headers: { 'Cache-Control': 'no-store' } }); }
   },
 };

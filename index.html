@@ -20,12 +20,12 @@
     <main id="activity-gate" class="activity-gate">
       <div><p>東勢長頸鹿美語 · 聖誕打磚塊</p><h1 id="gate-title">活動尚未開放</h1>
         <form id="device-unlock" hidden>
-          <label for="device-password">活動密碼（6 位數字）</label>
+          <label for="device-password">6 位數活動密碼</label>
           <input id="device-password" type="password" inputmode="numeric" pattern="[0-9]{6}" minlength="6" maxlength="6" autocomplete="off" spellcheck="false" required>
-          <button type="submit">啟用這台裝置</button>
+          <button type="submit">啟用遊戲</button>
         </form>
         <p id="gate-note" role="status"></p>
-        <button id="refresh-gate" type="button">重新整理狀態</button>
+        <button id="refresh-gate" type="button">重新整理</button>
       </div>
     </main>
     <template id="activity-game">
@@ -67,10 +67,10 @@
           </div>
 
           <div class="lobby-entry">
-            <p class="lobby-entry-label" id="player-label">玩家名稱</p>
+            <p class="lobby-entry-label" id="player-label">玩家</p>
             <button class="lobby-player-trigger" id="edit-phone" type="button"
               aria-labelledby="player-label player-preview" aria-haspopup="dialog" aria-controls="phone-dialog">
-              <span class="lobby-player-preview player-placeholder" id="player-preview">選擇玩家</span>
+              <span class="lobby-player-preview player-placeholder" id="player-preview">輸入手機號碼</span>
             </button>
             <a class="lobby-start" id="enter-game" href="./game.html">開始遊戲</a>
             <p id="activity-error" role="alert"></p>
@@ -94,7 +94,7 @@
                 <col class="leaderboard-score-column" />
               </colgroup>
               <thead>
-                <tr><th scope="col">名次</th><th scope="col">玩家</th><th scope="col">分數</th></tr>
+                <tr><th scope="col">名次</th><th scope="col">玩家</th><th scope="col">累計分數</th></tr>
               </thead>
               <tbody></tbody>
             </table>
@@ -108,19 +108,18 @@
             <label id="phone-step-title" for="player-phone">輸入手機號碼</label>
             <label id="name-step-title" for="player-name" hidden>輸入玩家名稱</label>
           </h2>
-          <p id="phone-hint" role="status">請確認手機號碼是否填寫正確。</p>
-          <span class="sr-only" id="phone-prefix-hint">開頭的 09 已填好。</span>
+          <p id="phone-hint" role="status">開頭的 09 已填好，請輸入後面 8 碼。</p>
           <div class="lobby-phone" id="phone-step">
             <span class="lobby-phone-prefix" aria-hidden="true">09</span>
             <input id="player-phone" type="tel" inputmode="numeric" enterkeyhint="done" autocomplete="off"
               maxlength="12" pattern="[0-9]{2}-[0-9]{3}-[0-9]{3}" placeholder="XX-XXX-XXX"
-              aria-describedby="phone-prefix-hint phone-hint" autofocus />
+              aria-describedby="phone-hint" autofocus />
           </div>
           <input id="player-name" type="text" maxlength="24" autocomplete="off" enterkeyhint="done"
             aria-describedby="phone-hint" hidden disabled />
           <div class="lobby-phone-actions">
             <button type="button" id="cancel-phone">取消</button>
-            <button type="submit" class="lobby-phone-done">完成</button>
+            <button type="submit" class="lobby-phone-done">繼續</button>
           </div>
         </form>
       </dialog>
@@ -128,7 +127,7 @@
     <main class="game-shell" id="game-view" hidden>
       <section class="game-frame" aria-label="打磚塊遊戲">
         <header class="topbar">
-          <div class="organizations" role="group" aria-label="機構">
+          <div class="organizations" role="group" aria-label="公益夥伴">
             <div class="organization">
               <img class="organization-logo" src="./assets/organizations/sfang.webp" alt="" width="40" height="40" />
               <span>十方啟能中心</span>
@@ -141,7 +140,7 @@
           <div class="time-number">
             <output class="sr-only" id="time-left" role="timer" aria-label="剩餘時間"><span id="time-value">2:00</span></output>
             <button class="timer-trigger" id="fullscreen-trigger" type="button" disabled
-              aria-label="切換全螢幕" aria-description="快速點兩下倒數數字，或按 Enter。" aria-pressed="false">
+              aria-label="切換全螢幕" aria-description="點兩下計時器，或按 Enter。" aria-pressed="false">
               <canvas id="time-pixels" width="26" height="7" aria-hidden="true"></canvas>
             </button>
           </div>
@@ -189,7 +188,7 @@
         </footer>
       </section>
 
-      <p class="sr-only" id="controls">用左右方向鍵、A／D 鍵或滑鼠移動球拍，按上方向鍵發球。觸控時左右拖曳移動，輕點發球。</p>
+      <p class="sr-only" id="controls">用左右方向鍵、A 或 D 鍵，或移動滑鼠來控制球拍。按上方向鍵發球。用觸控螢幕時，左右拖曳可移動球拍，輕點即可發球。</p>
       <p class="sr-only" id="announcement" role="status"></p>
     </main>
 
@@ -215,7 +214,7 @@
     </section>
 
     <audio id="background-music" preload="auto" loop hidden></audio>
-    <dialog id="settlement-retry" aria-label="結算連線"><p></p><button type="button">重新送出</button></dialog>
+    <dialog id="settlement-retry" aria-label="成績確認"><p></p><button type="button">再試一次</button></dialog>
     </div>
     </template>
     <script type="module" src="./src/activity/gate.js"></script>
