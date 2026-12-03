@@ -8,6 +8,7 @@ const note = document.getElementById('gate-note');
 document.getElementById('refresh-gate').addEventListener('click', () => location.reload());
 let openSession;
 let submitting = false;
+let app;
 function showGate(state) {
   const canUnlock = Boolean(state.session && !state.bound);
   if (state.session !== openSession || !canUnlock) {
@@ -54,6 +55,7 @@ async function refreshActivity() {
     return;
   }
   if (session && (session !== state.session || !state.authorized)) {
+    if (!state.session && await app?.isClosingAfterSettlement()) return;
     location.replace('/');
     return;
   }
@@ -67,7 +69,7 @@ async function refreshActivity() {
   template.replaceWith(template.content.cloneNode(true));
   try {
     // Keep the lobby hidden until its click handlers are attached.
-    await import('../app.js');
+    app = await import('../app.js');
     await import('../lobby/snow.js');
     gate.hidden = true;
     document.getElementById('activity-content').hidden = false;

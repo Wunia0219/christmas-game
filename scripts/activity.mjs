@@ -120,7 +120,9 @@ export function createActivity(now = Date.now, control = {}, hashPassword = (val
     }
     const run = runs.get(data.id);
     if (!run) return [410, { error: '這一局已結束，請回到大廳。' }];
-    if (path === '/api/settle' && run.result) return [200, { ...run.result, rankings: rankings(run.phone) }];
+    if (path === '/api/settle' && run.result) {
+      return [200, { ...run.result, rankings: rankings(run.phone), activityClosed: false }];
+    }
     if (run.result && (path === '/api/heartbeat' || path === '/api/launch')) return [200, {}];
     if (run.result) return [410, { error: '這一局已結算' }];
     if (path === '/api/heartbeat') {
@@ -145,7 +147,7 @@ export function createActivity(now = Date.now, control = {}, hashPassword = (val
       run.result = { previous, current: rows.find((row) => row.current), score: data.score };
       run.expires = now() + 90000;
       activeCount();
-      return [200, { ...run.result, rankings: rows }];
+      return [200, { ...run.result, rankings: rows, activityClosed: !session }];
     } else return [404, { error: '找不到此功能' }];
     return [200, {}];
   }

@@ -66,6 +66,6 @@
 
 測試與正式環境使用 `ds-xmas` 專案台灣區的同一個 Firestore 資料庫。測試 Worker 的 `ACTIVITY_ENVIRONMENT=test` 固定使用原有的 `activity/control`。正式 Worker 使用 Wrangler 的 `production` 環境，固定使用 `activity/production`。正式文件第一次開啟時從空資料起算，各環境各自保留活動密碼、綁定裝置與成績。
 
-查詢入口狀態時只取活動設定。更新時核對文件版本，確保裝置綁定和結算正確。Firestore 規則只允許 Worker 專用帳號存取這兩個文件。各 Worker 設定自己的 `ACTIVITY_SECRET`，並設定 `STORE_EMAIL` 和 `STORE_PASSWORD`。正式 Worker 還需設定 `FIREBASE_API_KEY`，並將正式 Worker 網域加入 Firebase Authentication 授權網域。重新發布時沿用各環境原有的簽章金鑰，保留手機號碼對應、既有活動密碼及裝置憑證。
+查詢入口狀態時只取活動設定。更新時核對文件版本，確保裝置綁定和結算正確。Firestore 規則以 UID 限制各 Worker 的 Firebase 登入身分，只能存取對應環境的文件。各 Worker 設定自己的 `ACTIVITY_SECRET`、`STORE_EMAIL` 和 `STORE_PASSWORD`。正式 Worker 還需設定 `FIREBASE_API_KEY`，並將正式 Worker 網域加入 Firebase Authentication 授權網域。重新發布時沿用各環境原有的簽章金鑰，保留手機號碼對應、既有活動密碼及裝置憑證。
 
 依序執行 `npm test`、`npx wrangler deploy --dry-run` 和 `npx wrangler deploy --env production --dry-run` 可驗證測試及兩個環境的建置。正式上線時，先發布 Firestore 規則、設定正式 Worker 的憑證與 Firebase 授權網域，再驗收正式 Worker 和 Netlify 代理。

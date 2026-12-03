@@ -109,8 +109,11 @@ test('waiting for players blocks new rounds, records each score once, and closes
   assert.equal(play('start', { phone })[0], 409);
   const result = play('settle', { id: first.id, score: 60 })[1];
   assert.equal(result.current.score, 60);
+  assert.equal(result.activityClosed, false);
   assert.deepEqual(play('settle', { id: first.id, score: 60 })[1], result);
-  assert.equal(play('settle', { id: second.id, score: 30 })[1].current.score, 90);
+  const finalResult = play('settle', { id: second.id, score: 30 })[1];
+  assert.equal(finalResult.current.score, 90);
+  assert.equal(finalResult.activityClosed, true);
   assert.equal(status().session, null);
   admin('open');
   const rows = play('rankings')[1];

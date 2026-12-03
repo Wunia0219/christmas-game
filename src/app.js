@@ -55,6 +55,12 @@ function leaveRun() {
 window.addEventListener('pagehide', leaveRun);
 window.addEventListener('pageshow', (event) => { if (event.persisted) location.replace('/'); });
 
+export async function isClosingAfterSettlement() {
+  const run = activeRun;
+  const result = await run?.settlementRequest?.catch(() => undefined);
+  return run === activeRun && result?.activityClosed === true;
+}
+
 async function settleRun({ phase, score }) {
   const run = activeRun;
   if (!run || run.settlement) return;
@@ -62,7 +68,8 @@ async function settleRun({ phase, score }) {
   const { signal } = run.settlement;
   let result;
   try {
-    result = await activityRequest('settle', { id: run.id, score });
+    run.settlementRequest = activityRequest('settle', { id: run.id, score });
+    result = await run.settlementRequest;
   } catch (error) {
     if (signal.aborted) return;
     run.settlement = undefined;
@@ -76,7 +83,10 @@ async function settleRun({ phase, score }) {
   run.result = result;
   clearInterval(run.heartbeat);
   await showSettlement(result, phase, signal, () => fadeBackgroundMusic(0));
-  if (!signal.aborted) {
+  if (signal.aborted) return;
+  if (result.activityClosed) {
+    location.replace('/');
+  } else {
     run.returnAfterSettlement = true;
     goToLobby();
   }
@@ -164,7 +174,8 @@ async function startGame() {
   } finally { starting = false; }
   const { id, totalPlays } = opened;
   activeRun = { id, phone, preview, heartbeat: setInterval(() => {
-    void activityRequest('heartbeat', { id }).catch((error) => { gameAnnouncement.textContent = error.message; });
+    void activityRequest('heartbeat', { id }, { redirectOnInvalidSession: false })
+      .catch((error) => { gameAnnouncement.textContent = error.message; });
   }, 15000) };
   lobby.inert = true;
   gameView.inert = true;

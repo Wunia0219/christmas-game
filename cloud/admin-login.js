@@ -1,5 +1,5 @@
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/12.7.0/firebase-app.js';
-import { getAuth, GoogleAuthProvider, signInWithPopup } from 'https://www.gstatic.com/firebasejs/12.7.0/firebase-auth.js';
+import { getAuth, GoogleAuthProvider, signInWithPopup, signOut } from 'https://www.gstatic.com/firebasejs/12.7.0/firebase-auth.js';
 
 const auth = getAuth(initializeApp({
   projectId: 'ds-xmas', authDomain: 'ds-xmas.firebaseapp.com',
@@ -8,16 +8,37 @@ const auth = getAuth(initializeApp({
 }));
 await auth.authStateReady();
 const login = document.createElement('button');
-login.textContent = '使用 Google 帳號登入';
-document.querySelector('#state').after(login);
+const status = document.createElement('p');
+status.setAttribute('role', 'status');
+status.hidden = true;
+document.querySelector('#state').after(status, login);
+let canManage = false;
+export function showAccess(authorized) {
+  canManage = authorized;
+  status.hidden = !authorized;
+  status.textContent = authorized ? '管理員已登入' : '';
+  login.textContent = authorized ? '登出 Google 帳號'
+    : auth.currentUser ? '切換 Google 帳號' : '使用 Google 帳號登入';
+}
+showAccess(false);
 login.onclick = async () => {
+  login.disabled = true;
+  const error = document.querySelector('#error');
+  error.textContent = '';
   try {
-    const provider = new GoogleAuthProvider();
-    provider.setCustomParameters({ prompt: 'select_account' });
-    await signInWithPopup(auth, provider);
+    if (canManage) await signOut(auth);
+    else {
+      const provider = new GoogleAuthProvider();
+      provider.setCustomParameters({ prompt: 'select_account' });
+      await signInWithPopup(auth, provider);
+    }
     location.reload();
-  } catch {
-    document.querySelector('#error').textContent = '登入未完成，請再試一次。';
+  } catch (err) {
+    if (err.code === 'auth/popup-blocked') error.textContent = '請允許瀏覽器開啟 Google 登入視窗，再試一次。';
+    else if (err.code === 'auth/network-request-failed') error.textContent = '無法連線到 Google，請稍後再試。';
+    else error.textContent = canManage ? '登出未完成，請再試一次。' : '登入未完成，請再試一次。';
+  } finally {
+    login.disabled = false;
   }
 };
 export const signedIn = () => Boolean(auth.currentUser);

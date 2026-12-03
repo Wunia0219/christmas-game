@@ -15,13 +15,15 @@
       <button id="toggle" disabled>開放活動</button>
       <button id="refresh-status">重新整理狀態</button>
     </div>
+    <p id="open-hint" hidden>先產生 6 位數活動密碼，再開放活動。</p>
+    <p id="error" role="alert"></p>
     <section class="device-settings" aria-labelledby="device-title">
       <h2 id="device-title">現場裝置</h2>
       <p id="device-state">讀取中…</p>
       <p id="password-state"></p>
       <output id="new-password" aria-label="新活動密碼" hidden></output>
       <div class="activity-actions">
-        <button id="generate" disabled>產生活動密碼</button>
+        <button id="generate" disabled hidden>更換活動密碼</button>
         <button id="release" disabled>解除裝置綁定</button>
       </div>
     </section>
@@ -34,7 +36,6 @@
         <tbody></tbody>
       </table>
     </section>
-    <p id="error" role="alert"></p>
     <dialog id="confirm" aria-labelledby="warning">
       <h2 id="warning">有玩家正在遊玩</h2>
       <p>立即關閉會取消本局。等結算後關閉會先停止開新局。</p>

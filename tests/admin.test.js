@@ -1,0 +1,71 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+test('admin guides first-time setup and restores controls after overlapping refresh and failed update', async (t) => {
+  const elements = new Map();
+  function element(selector) {
+    if (!elements.has(selector)) {
+      elements.set(selector, {
+        disabled: false,
+        hidden: false,
+        querySelector: element,
+        querySelectorAll: () => [],
+        close() { this.open = false; },
+      });
+    }
+    return elements.get(selector);
+  }
+  globalThis.document = { querySelector: element };
+  globalThis.location = { pathname: '/', protocol: 'http:' };
+  t.after(() => {
+    delete globalThis.document;
+    delete globalThis.location;
+  });
+
+  const initial = { environment: 'test', passwordVersion: 0, session: null, bindingId: null, active: 0 };
+  let current = initial;
+  let reads = 0;
+  const actions = [];
+  const olderRead = Promise.withResolvers();
+  const failedUpdate = Promise.withResolvers();
+  t.mock.method(globalThis, 'fetch', async (_url, request) => {
+    if (request.method !== 'POST') {
+      reads++;
+      return reads === 2 ? olderRead.promise : Response.json(current);
+    }
+    const { action } = JSON.parse(request.body);
+    actions.push(action);
+    if (action === 'password') {
+      current = { ...current, passwordVersion: 1 };
+      return Response.json({ ...current, password: '012345' });
+    }
+    if (action === 'open') {
+      current = { ...current, session: 'running' };
+      return Response.json(current);
+    }
+    failedUpdate.resolve();
+    return Response.json({ error: '測試連線問題' }, { status: 503 });
+  });
+
+  await import('../scripts/admin.js');
+  const toggle = element('#toggle');
+  assert.equal(toggle.textContent, '產生活動密碼');
+  assert.equal(toggle.disabled, false);
+  assert.equal(element('#open-hint').hidden, false);
+  await toggle.onclick();
+  assert.equal(toggle.textContent, '開放活動');
+  assert.equal(element('#new-password').textContent, '012345');
+  await toggle.onclick();
+  assert.equal(toggle.textContent, '關閉活動');
+
+  const stale = element('#refresh-status').onclick();
+  const change = toggle.onclick();
+  await failedUpdate.promise;
+  olderRead.resolve(Response.json(initial));
+  await Promise.all([stale, change]);
+  assert.deepEqual(actions, ['password', 'open', 'close']);
+  assert.equal(reads, 3);
+  assert.equal(toggle.textContent, '關閉活動');
+  assert.equal(toggle.disabled, false);
+  assert.equal(element('#error').textContent, '測試連線問題');
+});

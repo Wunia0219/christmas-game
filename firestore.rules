@@ -3,8 +3,9 @@ service cloud.firestore {
   match /databases/{database}/documents {
     match /activity/{activityId} {
       function isWorker() {
-        return activityId in ['control', 'production'] &&
-          request.auth != null && request.auth.uid == 'BtpiUeHH19b33YbhJY9WNMbsWiJ3';
+        return request.auth != null &&
+          ((activityId == 'control' && request.auth.uid == 'BtpiUeHH19b33YbhJY9WNMbsWiJ3') ||
+           (activityId == 'production' && request.auth.uid == 'pyk7liKxqyZuTMGdAGIf9zGCzDM2'));
       }
       allow get: if isWorker();
       allow create, update: if isWorker() && request.resource.data.keys().hasOnly(['control', 'game'])
