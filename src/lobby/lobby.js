@@ -4,7 +4,7 @@ import { activityRequest } from '../activity/client.js';
 
 const phone = document.getElementById('player-phone');
 const phoneDialog = document.getElementById('phone-dialog');
-const phonePreview = document.getElementById('phone-preview');
+const playerPreview = document.getElementById('player-preview');
 const phoneHint = document.getElementById('phone-hint');
 const phoneStep = document.getElementById('phone-step');
 const phoneTitle = document.getElementById('phone-step-title');
@@ -15,18 +15,18 @@ const phoneViewport = window.visualViewport;
 const defaultPhoneHint = phoneHint.textContent;
 const phoneDigits = (value) => value.normalize('NFKC').replace(/\D/g, '');
 const formatPhoneDigits = (digits) => [digits.slice(0, 2), digits.slice(2, 5), digits.slice(5, 8)].filter(Boolean).join('-');
-let confirmedPhone = '';
+let confirmedPlayer;
 let onPhoneConfirmed;
 let pendingPhone = '';
 let lookup;
 
 export function getPlayerPhone() {
-  return confirmedPhone;
+  return confirmedPlayer?.phone ?? '';
 }
 
-function renderPhonePreview() {
-  phonePreview.textContent = confirmedPhone ? formatPhoneDigits(confirmedPhone.slice(2)) : phone.placeholder;
-  phonePreview.classList.toggle('phone-placeholder', !confirmedPhone);
+function renderPlayerPreview() {
+  playerPreview.textContent = confirmedPlayer?.name ?? '選擇玩家';
+  playerPreview.classList.toggle('player-placeholder', !confirmedPlayer);
 }
 
 function clearPhoneDraft() {
@@ -44,9 +44,9 @@ function clearPhoneDraft() {
 }
 
 export function clearPlayerPhone() {
-  confirmedPhone = '';
+  confirmedPlayer = undefined;
   clearPhoneDraft();
-  renderPhonePreview();
+  renderPlayerPreview();
   if (phoneDialog.open) phoneDialog.close();
 }
 
@@ -59,7 +59,6 @@ function placePhoneDialog() {
 export function openPhoneDialog(onConfirmed) {
   if (phoneDialog.open) return;
   onPhoneConfirmed = onConfirmed;
-  phone.value = formatPhoneDigits(confirmedPhone.slice(2));
   phone.required = Boolean(onConfirmed);
   phoneHint.textContent = onConfirmed ? '請先填寫手機號碼，再開始遊戲。' : defaultPhoneHint;
   phoneDialog.showModal();
@@ -84,8 +83,8 @@ phone.form.addEventListener('submit', async (event) => {
   if (lookup) return;
   const suffix = phoneDigits(phone.value);
   if (!pendingPhone && !suffix) {
-    confirmedPhone = '';
-    renderPhonePreview();
+    confirmedPlayer = undefined;
+    renderPlayerPreview();
     phoneDialog.close();
     return;
   }
@@ -109,8 +108,8 @@ phone.form.addEventListener('submit', async (event) => {
       name.focus({ preventScroll: true });
       return;
     }
-    confirmedPhone = playerPhone;
-    renderPhonePreview();
+    confirmedPlayer = { phone: playerPhone, name: result.name };
+    renderPlayerPreview();
     renderLeaderboard(result.rankings);
     const startGame = onPhoneConfirmed;
     phoneDialog.close();

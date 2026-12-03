@@ -17,7 +17,8 @@ test('a new phone starts at zero and settlement adds to its standing across relo
   const leaderboard = createLeaderboardStore(() => storage, () => undefined);
   await leaderboard.register(firstPhone);
   const rankings = await leaderboard.register(secondPhone);
-  assert.deepEqual(rankings.at(-1), { phone: secondPhone, label: '0900-XXX-022', score: 0, rank: 12 });
+  assert.equal(rankings[0].label, '小麋鹿');
+  assert.deepEqual(rankings.at(-1), { phone: secondPhone, label: '未命名玩家', score: 0, rank: 12 });
 
   const firstRun = await leaderboard.settle(secondPhone, 30);
   assert.equal(firstRun.previous.rank, 12);
@@ -33,7 +34,7 @@ test('a new phone starts at zero and settlement adds to its standing across relo
   assert.equal(reloaded.rankings().filter(({ phone }) => phone === secondPhone).length, 1);
 
   const leadRun = await reloaded.settle(secondPhone, 19000);
-  assert.equal(leadRun.rankings[0].label, '0900-XXX-022');
+  assert.equal(leadRun.rankings[0].label, '未命名玩家');
 });
 
 test('alternating phones keep independent cumulative scores', async () => {

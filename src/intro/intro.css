@@ -121,7 +121,7 @@
 
 .intro-act {
   /* 禮物盒在影格內的水平錨點。 */
-  --intro-box-center: 69%;
+  --intro-box-center: 70%;
   position: absolute;
   left: 50%;
   bottom: var(--intro-act-bottom);
@@ -129,17 +129,6 @@
   width: var(--intro-act-size);
   aspect-ratio: 1;
 }
-
-.intro-act::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: radial-gradient(ellipse 27% 11% at var(--intro-box-center) 96%, #ffbf72aa, #ffac6630 45%, transparent 90%);
-  opacity: 0;
-  transition: opacity 420ms ease-out;
-}
-
-.is-open .intro-act::before { opacity: .76; }
 
 .intro-ground {
   position: absolute;
@@ -162,7 +151,7 @@
 .intro-actor {
   position: absolute;
   inset: 0;
-  background: url('../../assets/sprites/intro-gift-unwrapping.webp') 0 0 / 500% 500% no-repeat;
+  background: 0 0 no-repeat;
   filter: drop-shadow(2px 2px 2px #3a1b1559);
 }
 
@@ -170,32 +159,9 @@
   position: absolute;
   z-index: 1;
   left: var(--intro-box-center);
-  top: 69%;
+  top: 74%;
   pointer-events: none;
 }
-
-.intro-gift-light::before, .intro-gift-light::after {
-  content: '';
-  position: absolute;
-  aspect-ratio: 1;
-  translate: -50% -50%;
-  opacity: 0;
-}
-
-.intro-gift-light::before {
-  width: clamp(150px, 43dvh, 340px);
-  background: radial-gradient(circle, #fff8db 0 8%, #ffe4a3d9 22%, #ffc1746e 40%, #ffa35024 56%, transparent 71%);
-  mix-blend-mode: screen;
-}
-
-.intro-gift-light::after {
-  width: clamp(66px, 17dvh, 135px);
-  background: radial-gradient(circle, #fff9e3 23%, #ffe1a3 43%, #ffd286 60%, transparent 75%);
-  clip-path: polygon(50% 0, 58% 38%, 64% 43%, 100% 50%, 64% 57%, 58% 62%, 50% 100%, 42% 62%, 36% 57%, 0 50%, 36% 43%, 42% 38%);
-}
-
-.is-open .intro-gift-light::before { animation: intro-gift-glow 760ms ease-out both; }
-.is-open .intro-gift-light::after { animation: intro-gift-flash 430ms ease-out both; }
 
 .intro-warm-wash {
   position: absolute;
@@ -211,19 +177,6 @@
   to { opacity: 1; }
 }
 
-@keyframes intro-gift-glow {
-  0% { opacity: 0; transform: scale(.22); }
-  20% { opacity: .96; transform: scale(1); }
-  66% { opacity: .36; transform: scale(1.13); }
-  100% { opacity: .3; transform: scale(.63); }
-}
-
-@keyframes intro-gift-flash {
-  0% { opacity: 0; transform: scale(.18); }
-  27% { opacity: .95; transform: scale(1); }
-  100% { opacity: 0; transform: scale(.58); }
-}
-
 @media (orientation: portrait) {
   .entry-intro { --intro-backdrop-position: 19% bottom; }
 }
@@ -236,7 +189,5 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .intro-scene, .is-open .intro-gift-light::before,
-  .is-open .intro-gift-light::after { animation: none; }
-  .intro-act::before { transition: none; }
+  .intro-scene { animation: none; }
 }

@@ -11,16 +11,23 @@ const playCount = document.getElementById('intro-play-count');
 const increment = document.getElementById('intro-increment');
 const participation = playCount.parentElement;
 
-const frameDuration = 1000 / 7;
-const lastFrame = 24;
-const halfOpenFrame = 21;
-const openFrame = 22;
-const halfOpenHold = 240;
+const framesPerSide = 8;
+const lastFrame = framesPerSide ** 2 - 1;
+const frameDuration = 4042 / (lastFrame + 1);
+// 盒口開始發亮時，讓名牌和開盒音效一起進場。
+const openFrame = 43;
 const recipientHold = 2100;
 const flightDuration = 850;
 const flightDelay = 145;
 const flightStagger = 190;
 const countDelay = 440;
+
+const spriteSheet = new Image();
+spriteSheet.src = new URL('../../assets/sprites/intro-gift-unwrapping-ultra.webp', import.meta.url).href;
+const sheetReady = spriteSheet.decode().catch(() => {});
+const sheetScale = `${framesPerSide * 100}%`;
+actor.style.backgroundImage = `url("${spriteSheet.src}")`;
+actor.style.backgroundSize = `${sheetScale} ${sheetScale}`;
 
 function flyFromGift(recipient, source, index) {
   const target = recipient.getBoundingClientRect();
@@ -49,7 +56,8 @@ function flyFromGift(recipient, source, index) {
 export function openEntryIntro({ totalPlays, onGiftOpen }) {
   const reduced = reducedMotion.matches;
   const animations = [];
-  const startedAt = performance.now();
+  let startedAt;
+  let closed = false;
   let frame;
   let nextFrame;
   let holdTimer;
@@ -84,12 +92,10 @@ export function openEntryIntro({ totalPlays, onGiftOpen }) {
   function showFrame(index) {
     if (frame === index) return;
     frame = index;
-    // 5 × 5 影格表，每 25% 移一格。
-    actor.style.backgroundPosition = [(index % 5) * 25, Math.floor(index / 5) * 25]
-      .map((position) => position + '%').join(' ');
+    actor.style.backgroundPosition = [index % framesPerSide, Math.floor(index / framesPerSide)]
+      .map((position) => position * 100 / (framesPerSide - 1) + '%').join(' ');
     if (index >= openFrame && header.hidden) {
       header.hidden = false;
-      scene.classList.add('is-open');
       let landingTime = 0;
       if (!reduced) {
         const source = giftLight.getBoundingClientRect();
@@ -112,9 +118,8 @@ export function openEntryIntro({ totalPlays, onGiftOpen }) {
   }
 
   function step(now) {
-    const elapsed = Math.max(0, now - startedAt);
-    const pause = Math.min(halfOpenHold, Math.max(0, elapsed - halfOpenFrame * frameDuration));
-    showFrame(Math.min(lastFrame, Math.floor((elapsed - pause) / frameDuration)));
+    startedAt ??= now;
+    showFrame(Math.min(lastFrame, Math.floor((now - startedAt) / frameDuration)));
     if (frame < lastFrame) nextFrame = requestAnimationFrame(step);
   }
 
@@ -122,7 +127,11 @@ export function openEntryIntro({ totalPlays, onGiftOpen }) {
   showFrame(reduced ? lastFrame : 0);
   intro.hidden = false;
   intro.focus({ preventScroll: true });
-  if (!reduced) nextFrame = requestAnimationFrame(step);
+  if (!reduced) {
+    void sheetReady.then(() => {
+      if (!closed) nextFrame = requestAnimationFrame(step);
+    });
+  }
 
   return {
     held,
@@ -150,13 +159,13 @@ export function openEntryIntro({ totalPlays, onGiftOpen }) {
       await Promise.allSettled(animations.map((animation) => animation.finished));
     },
     close() {
+      closed = true;
       cancelAnimationFrame(nextFrame);
       clearTimeout(holdTimer);
       clearTimeout(countTimer);
       endHold();
       intro.hidden = true;
       header.hidden = true;
-      scene.classList.remove('is-open');
       for (const animation of animations) animation.cancel();
     },
   };

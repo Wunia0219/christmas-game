@@ -1,16 +1,17 @@
 .game-shell {
-  --side-gutter: max(10px, calc(2.7vw + clamp(0px, 7dvh - 49px, 34px)));
-  --end-gutter: max(9px, 1.4dvh);
+  --side-gutter: max(var(--viewport-gutter-inline), calc(2.7vw + clamp(0px, 7dvh - 49px, 34px)));
   display: grid;
-  grid-template-columns: var(--side-gutter) minmax(0, 1fr) var(--side-gutter);
-  grid-template-rows: var(--end-gutter) minmax(0, 1fr) var(--end-gutter);
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   height: 100dvh;
+  padding: calc(var(--viewport-gutter-block) + var(--safe-top))
+    calc(var(--side-gutter) + var(--safe-right))
+    calc(var(--viewport-gutter-block) + var(--safe-bottom))
+    calc(var(--side-gutter) + var(--safe-left));
   overflow: clip;
 }
 .game-frame {
   --brand-rail: 51px;
   display: grid;
-  grid-area: 2 / 2;
   grid-template-rows: auto minmax(0, 1fr) auto;
   gap: 8px;
   container-type: inline-size;
@@ -262,24 +263,41 @@
 
 .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
-@container (max-width: 780px) {
+@container (max-width: 940px) {
+  .topbar { --timer-width: 128px; column-gap: 12px; }
+  .organizations { --brand-separation: clamp(8px, 1.5cqw, 16px); }
+  .organization { gap: 8px; font-size: clamp(.875rem, 1.7cqw, 1rem); }
+  .organization-logo { width: clamp(30px, 4.8cqw, 38px); }
+}
+@container (max-width: 650px) {
   .topbar {
-    grid-template-areas: 'organizations' 'clock';
-    grid-template-columns: minmax(0, 1fr);
-    gap: 8px;
+    grid-template-areas: 'organizations clock';
+    grid-template-columns: minmax(0, 1fr) auto;
   }
-  .organizations { border-bottom: 1px solid #97705d55; }
-  .organization-logo { width: 36px; }
-  .game-deck { height: 46px; }
+  .organization { white-space: normal; }
+}
+@media (orientation: portrait) {
+  @container (max-width: 780px) {
+    .topbar {
+      --timer-width: 156px;
+      grid-template-areas: 'organizations' 'clock';
+      grid-template-columns: minmax(0, 1fr);
+      gap: 8px;
+    }
+    .organizations { border-bottom: 1px solid #97705d55; }
+    .organization-logo { width: 36px; }
+    .game-deck { height: 46px; }
+  }
 }
 @container (max-width: 390px) {
   .organizations { --brand-separation: 12px; }
 }
-@media (min-width: 1024px) and (max-height: 460px) {
-  .game-shell { --side-gutter: 2vw; }
-  .game-frame { --brand-rail: 48px; }
-  .topbar { --timer-width: 130px; }
-  .game-deck { height: 46px; }
+@media (orientation: landscape) and (max-height: 460px) {
+  .game-shell { --side-gutter: var(--viewport-gutter-inline); }
+  .game-frame { --brand-rail: 40px; gap: 7px; }
+  .topbar { --timer-width: clamp(88px, 22dvh, 112px); }
+  .deck-brand { min-height: 40px; }
+  .organization-logo { width: min(36px, 9dvh); }
 }
 @media (prefers-reduced-motion: reduce) {
   .brick-score { animation-name: brick-score-fade; }

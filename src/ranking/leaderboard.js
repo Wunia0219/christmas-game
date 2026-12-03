@@ -3,10 +3,10 @@ import { withStorageLock } from '../shared/storage-lock.js';
 const storageKey = 'christmas-game:players';
 export const isPlayerPhone = (value) => typeof value === 'string' && /^09\d{8}$/.test(value);
 const samplePlayers = [
-  ['0906-XXX-916', 18450], ['0912-XXX-280', 15280], ['0935-XXX-462', 12760],
-  ['0928-XXX-035', 10320], ['0981-XXX-847', 9840], ['0972-XXX-593', 8960],
-  ['0963-XXX-741', 8410], ['0958-XXX-106', 7750], ['0933-XXX-258', 7120],
-  ['0918-XXX-684', 6380],
+  ['小麋鹿', 18450], ['雪花隊長', 15280], ['叮噹', 12760],
+  ['星星', 10320], ['暖暖', 9840], ['小雪球', 8960],
+  ['薑餅人', 8410], ['紅圍巾', 7750], ['冬日松果', 7120],
+  ['月亮糖', 6380],
 ].map(([label, score]) => ({ label, score }));
 
 const format = new Intl.NumberFormat('zh-TW');
@@ -14,7 +14,7 @@ export const formatScore = (score) => format.format(score);
 
 export function rankPlayers(players, includeSamples = true) {
   return [...(includeSamples ? samplePlayers : []), ...players.map(({ phone, score, name }) => ({
-    phone, score, label: name || `${phone.slice(0, 4)}-XXX-${phone.slice(-3)}`,
+    phone, score, label: name || '未命名玩家',
   }))]
     .sort((a, b) => b.score - a.score)
     .map((player, index) => ({ ...player, rank: index + 1 }));
