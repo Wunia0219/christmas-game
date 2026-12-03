@@ -30,36 +30,50 @@ form.addEventListener('submit', async (event) => {
     const result = await response.json();
     if (!response.ok) throw Error(result.error);
     input.value = '';
-    await checkActivity();
+    // An in-flight poll may still describe the unbound device.
+    await checking;
+    if (!session) await checkActivity();
   } catch (error) { note.textContent = error.message; }
   finally { submitting = false; form.querySelector('button').disabled = false; }
 });
-let checking = false;
-async function checkActivity() {
-  if (checking) return;
-  checking = true;
+let checking;
+function checkActivity() {
+  checking ??= refreshActivity().finally(() => { checking = undefined; });
+  return checking;
+}
+async function refreshActivity() {
+  let state;
   try {
     const response = await fetch('/api/status', { cache: 'no-store', signal: AbortSignal.timeout(4000) });
     if (!response.ok) throw Error('offline');
-    const state = await response.json();
-    if (session && (session !== state.session || !state.authorized)) {
-      location.replace('/');
-      return;
-    }
-    if (!state.authorized) showGate(state);
-    if (!session && state.session && state.authorized) {
-      joinSession(state.session);
-      const template = document.getElementById('activity-game');
-      template.replaceWith(template.content.cloneNode(true));
-      await import('../app.js');
-      await import('../lobby/snow.js');
-      gate.hidden = true;
-    }
+    state = await response.json();
   } catch {
-    if (session) location.replace('/');
-    else showGate({ session: null, bound: false });
-  } finally {
-    checking = false;
+    if (!session) {
+      showGate({ session: null, bound: false });
+      note.textContent = '連線中斷，正在重試。';
+    }
+    return;
+  }
+  if (session && (session !== state.session || !state.authorized)) {
+    location.replace('/');
+    return;
+  }
+  if (!state.authorized) showGate(state);
+  if (session || !state.session || !state.authorized) return;
+
+  joinSession(state.session);
+  form.hidden = true;
+  title.textContent = '正在載入大廳…';
+  const template = document.getElementById('activity-game');
+  template.replaceWith(template.content.cloneNode(true));
+  try {
+    // Keep the lobby hidden until its click handlers are attached.
+    await import('../app.js');
+    await import('../lobby/snow.js');
+    gate.hidden = true;
+    document.getElementById('activity-content').hidden = false;
+  } catch {
+    location.replace('/');
   }
 }
 await checkActivity();

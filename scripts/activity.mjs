@@ -109,6 +109,7 @@ export function createActivity(now = Date.now, control = {}, hashPassword = (val
     const run = runs.get(data.id);
     if (!run) return [410, { error: '這一局已結束，請回到大廳。' }];
     if (path === '/api/settle' && run.result) return [200, { ...run.result, rankings: rankings(run.phone) }];
+    if (run.result && (path === '/api/heartbeat' || path === '/api/launch')) return [200, {}];
     if (run.result) return [410, { error: '這一局已結算' }];
     if (path === '/api/heartbeat') {
       run.expires = now() + 90000;
@@ -122,10 +123,15 @@ export function createActivity(now = Date.now, control = {}, hashPassword = (val
       if (!Number.isSafeInteger(data.score) || data.score < 0) return [400, { error: '分數無效' }];
       const player = players.get(run.phone);
       if (!Number.isSafeInteger(player.score + data.score)) return [400, { error: '分數超出範圍' }];
+      if (!run.launched) {
+        plays++;
+        run.launched = true;
+      }
       const previous = rankings(run.phone).find((row) => row.current);
       player.score += data.score;
       const rows = rankings(run.phone);
       run.result = { previous, current: rows.find((row) => row.current), score: data.score };
+      run.expires = now() + 90000;
       activeCount();
       return [200, { ...run.result, rankings: rows }];
     } else return [404, { error: '找不到此功能' }];

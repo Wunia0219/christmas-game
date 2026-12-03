@@ -54,6 +54,7 @@ async function change(action) {
   busy = toggle.disabled = generate.disabled = release.disabled = true;
   revision++;
   error.textContent = '';
+  let updatedState;
   try {
     const response = await fetch('/api/admin', {
       method: 'POST', headers: { 'Content-Type': 'application/json', ...await adminHeaders() },
@@ -64,9 +65,13 @@ async function change(action) {
       if (!dialog.open) dialog.showModal();
     } else if (!response.ok) throw Error(next.error || '更新失敗');
     else dialog.close();
-    display(next);
+    updatedState = next;
   } catch (err) { error.textContent = err.message; }
-  finally { busy = false; await refresh(); }
+  finally {
+    busy = false;
+    if (updatedState) display(updatedState);
+    else await refresh();
+  }
 }
 toggle.onclick = () => change(state.session && !state.closing ? 'close' : 'open');
 generate.onclick = () => change('password');

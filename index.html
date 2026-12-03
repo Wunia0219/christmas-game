@@ -28,6 +28,7 @@
       </div>
     </main>
     <template id="activity-game">
+    <div id="activity-content" hidden>
     <div id="lobby-view">
       <div class="lobby-backdrop" aria-hidden="true">
         <canvas class="lobby-snow" id="lobby-snow"></canvas>
@@ -214,6 +215,7 @@
 
     <audio id="background-music" preload="auto" loop hidden></audio>
     <dialog id="settlement-retry" aria-label="結算連線"><p></p><button type="button">重新送出</button></dialog>
+    </div>
     </template>
     <script type="module" src="./src/activity/gate.js"></script>
   </body>

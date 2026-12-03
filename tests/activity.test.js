@@ -131,3 +131,42 @@ test('leaving or losing the last game releases a pending close', () => {
     assert.equal(status().session, null);
   }
 });
+
+test('late background requests and settlement retries keep the score and play count unchanged', () => {
+  let now = 0;
+  const { admin, play } = fixture(() => now);
+  const phone = '0900000004';
+  admin('open');
+  play('register', { phone, name: '測試玩家' });
+  const first = play('start', { phone })[1];
+  now = 89000;
+  const [code, result] = play('settle', { id: first.id, score: 120 });
+  assert.equal(code, 200);
+  now = 91000;
+  assert.deepEqual(play('heartbeat', { id: first.id }), [200, {}]);
+  assert.deepEqual(play('launch', { id: first.id }), [200, {}]);
+  assert.deepEqual(play('settle', { id: first.id, score: 120 }), [200, result]);
+  assert.equal(play('start', { phone })[1].totalPlays, first.totalPlays + 1);
+});
+
+test('repeated activity cycles preserve scores and allow a scheduled close to be canceled', () => {
+  const { status, admin, play } = fixture();
+  const phone = '0900000005';
+  let previousSession;
+  for (let cycle = 0; cycle < 10; cycle++) {
+    const { session } = admin('open')[1];
+    assert.notEqual(session, previousSession);
+    const [, profile] = play('register', { phone, name: '測試玩家' });
+    assert.equal(profile.rankings.find(row => row.current).score, cycle * 30);
+    const { id } = play('start', { phone })[1];
+    assert.equal(admin('close')[1].confirm, true);
+    assert.equal(admin('finish')[1].closing, true);
+    assert.equal(play('start', { phone })[0], 409);
+    assert.equal(admin('open')[1].closing, false);
+    assert.equal(status().session, session);
+    assert.equal(play('settle', { id, score: 30 })[1].current.score, (cycle + 1) * 30);
+    assert.equal(admin('close')[1].session, null);
+    assert.equal(play('rankings', undefined, session)[0], 403);
+    previousSession = session;
+  }
+});
