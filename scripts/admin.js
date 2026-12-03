@@ -11,11 +11,20 @@ const readData = document.querySelector('#read-data');
 const dataStatus = document.querySelector('#data-status');
 const dataTable = document.querySelector('#data-table');
 const dataRows = dataTable.querySelector('tbody');
+const dataRegion = document.querySelector('#data-table-region');
+const pagination = document.querySelector('#data-pagination');
+const previousPage = document.querySelector('#data-previous');
+const nextPage = document.querySelector('#data-next');
+const pageStatus = document.querySelector('#data-page');
+const number = new Intl.NumberFormat('zh-TW');
 let state;
 let busy = false;
 let pendingRefresh;
 let readingData = false;
 let revision = 0;
+let playerRows = [];
+let pages = [];
+let page = 0;
 const cloudAdmin = /^\/admin\/?$/.test(location.pathname) && location.protocol === 'https:';
 const cloudLogin = cloudAdmin ? await import('/admin-login.js').catch(() => null) : null;
 async function adminHeaders() {
@@ -113,23 +122,71 @@ async function change(action) {
     }
   }
 }
+function renderDataPage() {
+  const pageCount = pages.length;
+  dataRows.replaceChildren(...pages[page]);
+  pageStatus.textContent = `第 ${page + 1} / ${pageCount} 頁`;
+  pagination.toggleAttribute('data-single-page', pageCount <= 1);
+  previousPage.disabled = page === 0;
+  nextPage.disabled = page + 1 >= pageCount;
+  dataRegion.scrollTop = 0;
+}
+
+function fitDataPages() {
+  if (dataTable.hidden) return;
+  const firstVisible = pages[page]?.[0];
+  dataRows.replaceChildren(...playerRows);
+  const available = dataRegion.clientHeight - dataTable.tHead.getBoundingClientRect().height - 1;
+  let current = [];
+  let height = 0;
+  pages = [current];
+  for (const row of playerRows) {
+    const rowHeight = row.getBoundingClientRect().height;
+    if (current.length && height + rowHeight > available) {
+      current = [];
+      pages.push(current);
+      height = 0;
+    }
+    current.push(row);
+    height += rowHeight;
+  }
+  page = Math.max(0, pages.findIndex((rows) => rows.includes(firstVisible)));
+  renderDataPage();
+}
+
+new ResizeObserver(fitDataPages).observe(dataRegion);
+
+previousPage.onclick = () => {
+  page--;
+  renderDataPage();
+};
+nextPage.onclick = () => {
+  page++;
+  renderDataPage();
+};
+
 readData.onclick = async () => {
   if (readingData) return;
   readingData = readData.disabled = true;
   dataStatus.textContent = '讀取中…';
   dataTable.hidden = true;
+  pagination.hidden = true;
   try {
     const response = await fetch('/api/admin/data', { headers: await adminHeaders(), cache: 'no-store', signal: AbortSignal.timeout(8000) });
     if (!response.ok) throw Error();
     const { players, totalPlays } = await response.json();
-    const number = new Intl.NumberFormat('zh-TW');
-    dataRows.replaceChildren(...players.map(({ rank, name, score }) => {
-      const row = document.createElement('tr');
-      for (const value of [rank, name, number.format(score)]) row.insertCell().textContent = value;
-      return row;
-    }));
     dataStatus.textContent = `玩家 ${number.format(players.length)} 人，累計遊玩 ${number.format(totalPlays)} 次。`;
-    dataTable.hidden = players.length === 0;
+    if (players.length) {
+      playerRows = players.map(({ rank, name, score }) => {
+        const row = document.createElement('tr');
+        for (const value of [rank, name, number.format(score)]) row.insertCell().textContent = value;
+        return row;
+      });
+      pages = [];
+      page = 0;
+      dataTable.hidden = pagination.hidden = false;
+      fitDataPages();
+    }
   } catch {
     dataStatus.textContent = '無法讀取玩家資料，請重試。';
   } finally {

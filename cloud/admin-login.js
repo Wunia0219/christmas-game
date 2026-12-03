@@ -11,7 +11,9 @@ const login = document.createElement('button');
 const status = document.createElement('p');
 status.setAttribute('role', 'status');
 status.hidden = true;
-document.querySelector('#state').after(status, login);
+const controls = document.querySelector('#admin-auth');
+controls.append(status, login);
+controls.hidden = false;
 let canManage = false;
 export function showAccess(authorized) {
   canManage = authorized;

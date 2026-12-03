@@ -5,7 +5,8 @@ const title = document.getElementById('gate-title');
 const form = document.getElementById('device-unlock');
 const input = document.getElementById('device-password');
 const note = document.getElementById('gate-note');
-document.getElementById('refresh-gate').addEventListener('click', () => location.reload());
+const refreshButton = document.getElementById('refresh-gate');
+refreshButton.addEventListener('click', checkActivity);
 let openSession;
 let submitting = false;
 let app;
@@ -37,7 +38,13 @@ form.addEventListener('submit', async (event) => {
 });
 let checking;
 function checkActivity() {
-  checking ??= refreshActivity().finally(() => { checking = undefined; });
+  if (!checking) {
+    refreshButton.disabled = true;
+    checking = refreshActivity().finally(() => {
+      checking = undefined;
+      refreshButton.disabled = false;
+    });
+  }
   return checking;
 }
 async function refreshActivity() {

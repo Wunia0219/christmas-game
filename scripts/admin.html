@@ -7,34 +7,49 @@
 </head>
 <body class="activity-admin">
   <main class="activity-card">
-    <h1>活動管理</h1>
-    <p id="environment"></p>
-    <p id="state" role="status">讀取中…</p>
-    <p id="runs"></p>
-    <div class="activity-actions">
-      <button id="toggle" disabled>開放活動</button>
-      <button id="refresh-status">重新整理狀態</button>
+    <header class="admin-heading">
+      <div><h1>活動管理</h1><p id="environment"></p></div>
+      <div id="admin-auth" hidden></div>
+    </header>
+    <div class="admin-overview">
+      <section class="admin-panel" aria-label="活動狀態">
+        <div class="admin-state-line"><p id="state" role="status">讀取中…</p><p id="runs"></p></div>
+        <div class="activity-actions">
+          <button id="toggle" disabled>開放活動</button>
+          <button id="refresh-status">重新整理狀態</button>
+        </div>
+        <p id="open-hint" hidden>先產生 6 位數活動密碼，再開放活動。</p>
+        <p id="error" role="alert"></p>
+      </section>
+      <section class="admin-panel" aria-labelledby="device-title">
+        <h2 id="device-title">現場裝置</h2>
+        <div class="admin-state-line">
+          <p id="device-state">讀取中…</p>
+          <div class="admin-password">
+            <p id="password-state"></p>
+            <output id="new-password" aria-label="新活動密碼" hidden></output>
+          </div>
+        </div>
+        <div class="activity-actions">
+          <button id="generate" disabled hidden>更換活動密碼</button>
+          <button id="release" disabled>解除裝置綁定</button>
+        </div>
+      </section>
     </div>
-    <p id="open-hint" hidden>先產生 6 位數活動密碼，再開放活動。</p>
-    <p id="error" role="alert"></p>
-    <section class="device-settings" aria-labelledby="device-title">
-      <h2 id="device-title">現場裝置</h2>
-      <p id="device-state">讀取中…</p>
-      <p id="password-state"></p>
-      <output id="new-password" aria-label="新活動密碼" hidden></output>
-      <div class="activity-actions">
-        <button id="generate" disabled hidden>更換活動密碼</button>
-        <button id="release" disabled>解除裝置綁定</button>
-      </div>
-    </section>
-    <section class="device-settings" aria-labelledby="data-title">
-      <h2 id="data-title">資料庫</h2>
-      <div class="activity-actions"><button id="read-data" disabled>查閱玩家資料</button></div>
+    <section class="admin-panel admin-data" aria-labelledby="data-title">
+      <div class="admin-data-heading"><h2 id="data-title">資料庫</h2><button id="read-data" disabled>查閱玩家資料</button></div>
       <p id="data-status" role="status"></p>
-      <table id="data-table" class="admin-data-table" aria-labelledby="data-title" hidden>
-        <thead><tr><th scope="col">名次</th><th scope="col">玩家</th><th scope="col">累計分數</th></tr></thead>
-        <tbody></tbody>
-      </table>
+      <div id="data-table-region">
+        <table id="data-table" class="admin-data-table" aria-labelledby="data-title" hidden>
+          <thead><tr><th scope="col">名次</th><th scope="col">玩家</th><th scope="col">累計分數</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <nav id="data-pagination" aria-label="玩家名單頁次" hidden>
+        <button type="button" id="data-previous">上一頁</button>
+        <span id="data-page" role="status"></span>
+        <button type="button" id="data-next">下一頁</button>
+      </nav>
     </section>
     <dialog id="confirm" aria-labelledby="warning">
       <h2 id="warning">有玩家正在遊玩</h2>

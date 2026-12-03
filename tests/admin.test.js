@@ -17,9 +17,11 @@ test('admin guides first-time setup and restores controls after overlapping refr
   }
   globalThis.document = { querySelector: element };
   globalThis.location = { pathname: '/', protocol: 'http:' };
+  globalThis.ResizeObserver = class { observe() {} };
   t.after(() => {
     delete globalThis.document;
     delete globalThis.location;
+    delete globalThis.ResizeObserver;
   });
 
   const initial = { environment: 'test', passwordVersion: 0, session: null, bindingId: null, active: 0 };
