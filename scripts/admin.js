@@ -174,7 +174,12 @@ readData.onclick = async () => {
   try {
     const response = await fetch('/api/admin/data', { headers: await adminHeaders(), cache: 'no-store', signal: AbortSignal.timeout(8000) });
     if (!response.ok) throw Error();
-    const { players, totalPlays } = await response.json();
+    let result = await response.json();
+    if (!cloudAdmin && !response.headers.has('X-Activity-Data')) {
+      const { actualLocalActivityData } = await import('/src/activity/legacy-local-data.js');
+      result = actualLocalActivityData('admin/data', result);
+    }
+    const { players, totalPlays } = result;
     dataStatus.textContent = `玩家 ${number.format(players.length)} 人，累計遊玩 ${number.format(totalPlays)} 次。`;
     if (players.length) {
       playerRows = players.map(({ rank, name, score }) => {

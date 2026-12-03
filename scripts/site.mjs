@@ -45,6 +45,20 @@ for (const directory of ['src/', 'assets/']) {
   }
 }
 
+async function findSource(file) {
+  const source = files.get(file);
+  if (source || mode !== 'dev' || !Object.hasOwn(types, extname(file))) return source;
+  const directory = ['src/', 'assets/'].find((directory) => file.startsWith(directory));
+  if (!directory) return;
+  // 本機開發期間新增的檔案也能直接載入。
+  for await (const path of walk(root, directory)) {
+    if (path === file) {
+      files.set(file, path);
+      return path;
+    }
+  }
+}
+
 if (mode === 'build' || mode === 'cloud') {
   if (mode === 'cloud') {
     files.set('admin/index.html', 'scripts/admin.html');
@@ -76,44 +90,41 @@ if (mode === 'build' || mode === 'cloud') {
 } else if (mode === 'dev' || mode === 'preview') {
   const port = Number(portArgument ?? 4276);
   activityDocument(environment);
-  const activity = createActivity(undefined, undefined, undefined, { environment, includeSamples: environment === 'test' });
-  function listen(listenPort, isAdmin) {
-    const server = createServer(async (request, response) => {
-      if (!['127.0.0.1', 'localhost'].some((host) => request.headers.host === host + ':' + listenPort)) {
-        response.writeHead(403).end();
-        return;
-      }
-      const pathname = new URL(request.url, 'http://localhost').pathname;
-      if (pathname.startsWith('/api/')) return serveApi(request, response, activity, pathname, isAdmin);
-      if (isAdmin && ['/', '/admin', '/admin.js'].includes(pathname)) {
+  const activity = createActivity(undefined, undefined, undefined, { environment });
+  const server = createServer(async (request, response) => {
+    if (!['127.0.0.1', 'localhost'].some((host) => request.headers.host === host + ':' + port)) {
+      response.writeHead(403).end();
+      return;
+    }
+    const pathname = new URL(request.url, 'http://localhost').pathname;
+    if (pathname.startsWith('/api/')) return serveApi(request, response, activity, pathname);
+    if (pathname === '/admin') {
+      response.writeHead(302, { Location: '/admin/', 'Cache-Control': 'no-store' }).end();
+      return;
+    }
+    try {
+      if (pathname === '/admin/' || pathname === '/admin.js') {
         const script = pathname === '/admin.js';
         const body = await readFile(new URL(script ? 'admin.js' : 'admin.html', import.meta.url));
         response.writeHead(200, { 'Content-Type': script ? types['.js'] : types['.html'], 'Cache-Control': 'no-store',
           'X-Frame-Options': 'DENY' }).end(body);
         return;
       }
-      if (isAdmin && !['/src/base.css', '/src/activity/activity.css', '/assets/backgrounds/lobby-dongshi-winter.webp'].includes(pathname)) {
-        response.writeHead(404).end();
-        return;
-      }
       const file = pathname === '/' ? 'index.html' : pathname.slice(1);
-      const source = files.get(file);
+      const source = await findSource(file);
       if (!source) {
         response.writeHead(404).end();
         return;
       }
-
-      try {
-        const body = await readFile(new URL(mode === 'dev' ? source : `dist/${file}`, root));
-        response.writeHead(200, { 'Content-Type': types[extname(file)], 'Cache-Control': 'no-store' });
-        response.end(body);
-      } catch (error) {
-        console.error(error.message);
-        response.writeHead(500).end('Cannot read game files. Run npm install and, for preview, npm run build.');
-      }
-    });
-    server.listen(listenPort, '127.0.0.1', () => console.log(`${isAdmin ? '活動管理' : '玩家'} http://127.0.0.1:${listenPort}/`));
-  }
-  listen(port, false);
-  listen(port + 1, true);
+      const body = await readFile(new URL(mode === 'dev' ? source : `dist/${file}`, root));
+      response.writeHead(200, { 'Content-Type': types[extname(file)], 'Cache-Control': 'no-store' });
+      response.end(body);
+    } catch (error) {
+      console.error(error.message);
+      response.writeHead(500).end('Cannot read game files. Run npm install and, for preview, npm run build.');
+    }
+  });
+  server.listen(port, '127.0.0.1', () => {
+    console.log(`玩家 http://127.0.0.1:${port}/\n活動管理 http://127.0.0.1:${port}/admin/`);
+  });
 }

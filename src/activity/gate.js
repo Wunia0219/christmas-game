@@ -6,10 +6,14 @@ const form = document.getElementById('device-unlock');
 const input = document.getElementById('device-password');
 const note = document.getElementById('gate-note');
 const refreshButton = document.getElementById('refresh-gate');
-refreshButton.addEventListener('click', checkActivity);
 let openSession;
 let submitting = false;
 let app;
+let lobbyLoadFailed = false;
+refreshButton.addEventListener('click', () => {
+  if (lobbyLoadFailed) location.reload();
+  else void checkActivity();
+});
 function showGate(state) {
   const canUnlock = Boolean(state.session && !state.bound);
   if (state.session !== openSession || !canUnlock) {
@@ -38,6 +42,7 @@ form.addEventListener('submit', async (event) => {
 });
 let checking;
 function checkActivity() {
+  if (lobbyLoadFailed) return;
   if (!checking) {
     refreshButton.disabled = true;
     checking = refreshActivity().finally(() => {
@@ -80,8 +85,11 @@ async function refreshActivity() {
     await import('../lobby/snow.js');
     gate.hidden = true;
     document.getElementById('activity-content').hidden = false;
-  } catch {
-    location.replace('/');
+  } catch (error) {
+    console.error('無法載入大廳。', error);
+    lobbyLoadFailed = true;
+    title.textContent = '暫時無法載入大廳';
+    note.textContent = '請按「重新整理」再試一次。';
   }
 }
 await checkActivity();

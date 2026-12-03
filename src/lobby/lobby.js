@@ -212,14 +212,16 @@ const scrollPixelsPerSecond = 22;
 const topPauseMs = 500;
 const bottomPauseMs = 2000;
 
+let rankingRows = [];
+let continuationRows = [];
 let animation;
-let animatedDistance;
+let scrollGeometry;
 export function renderLeaderboard(rankings) {
   const [first, ...others] = rankings;
   firstScore.textContent = first ? formatScore(first.score) : '';
   firstPlayer.textContent = first?.label ?? '還沒有人上榜';
   firstPlayer.parentElement.classList.toggle('leaderboard-current', Boolean(first?.current));
-  rows.replaceChildren(...others.map(({ rank, label, score, current }) => {
+  rankingRows = others.map(({ rank, label, score, current }) => {
     const row = document.createElement('tr');
     if (rank === 2) row.classList.add('leaderboard-silver');
     if (rank === 3) row.classList.add('leaderboard-bronze');
@@ -231,33 +233,56 @@ export function renderLeaderboard(rankings) {
     row.append(name);
     row.insertCell().textContent = formatScore(score);
     return row;
-  }));
+  });
+  continuationRows = [];
+  rows.replaceChildren(...rankingRows);
+  syncLeaderboardScroll();
+}
+
+function showLeaderboardContinuation(count) {
+  if (continuationRows.length === count) return;
+  for (const row of continuationRows) row.remove();
+  continuationRows = rankingRows.slice(0, count).map((row) => {
+    const copy = row.cloneNode(true);
+    copy.setAttribute('aria-hidden', 'true');
+    return copy;
+  });
+  continuationRows[0]?.setAttribute('data-loop-start', '');
+  rows.append(...continuationRows);
 }
 
 function syncLeaderboardScroll() {
-  const viewport = scrollWindow.clientHeight;
-  const distance = table.tHead.offsetHeight + rows.offsetHeight - viewport;
+  const viewport = scrollWindow.getBoundingClientRect().height - table.tHead.getBoundingClientRect().height;
+  const start = rankingRows[0]?.getBoundingClientRect().top ?? 0;
+  const distance = (rankingRows.at(-1)?.getBoundingClientRect().bottom ?? 0) - start;
 
-  if (!viewport || distance <= 0 || reducedMotion.matches) {
+  if (viewport <= 0 || distance <= viewport + 1 || reducedMotion.matches) {
     animation?.cancel();
     animation = undefined;
-    animatedDistance = undefined;
+    scrollGeometry = undefined;
+    showLeaderboardContinuation(0);
     return;
   }
 
-  if (distance !== animatedDistance) {
+  // 只接上足以填滿可見區的前幾列，循環重置時會落在同一個畫面。
+  const firstFullView = rankingRows.findIndex((row) => row.getBoundingClientRect().bottom - start >= viewport);
+  showLeaderboardContinuation(firstFullView + 1);
+
+  const bottomDistance = distance - viewport;
+  if (!scrollGeometry || Math.abs(distance - scrollGeometry.distance) > 0.01 ||
+    Math.abs(viewport - scrollGeometry.viewport) > 0.01) {
     animation?.cancel();
-    animatedDistance = distance;
-    const travelMs = distance * 1000 / scrollPixelsPerSecond;
-    const bottomStart = topPauseMs + travelMs;
-    const duration = bottomStart + bottomPauseMs;
+    scrollGeometry = { distance, viewport };
+    const bottomStart = topPauseMs + bottomDistance * 1000 / scrollPixelsPerSecond;
+    const duration = topPauseMs + distance * 1000 / scrollPixelsPerSecond + bottomPauseMs;
     const top = 'translateY(0px)';
-    const bottom = `translateY(${-distance}px)`;
+    const bottom = `translateY(${-bottomDistance}px)`;
     animation = rows.animate([
       { transform: top, offset: 0 },
       { transform: top, offset: topPauseMs / duration },
       { transform: bottom, offset: bottomStart / duration },
-      { transform: bottom, offset: 1 },
+      { transform: bottom, offset: (bottomStart + bottomPauseMs) / duration },
+      { transform: `translateY(${-distance}px)`, offset: 1 },
     ], { duration, iterations: Infinity });
   }
 

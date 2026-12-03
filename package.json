@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "node scripts/site.mjs dev",
-    "dev:production": "node scripts/site.mjs dev 4280 production",
+    "dev:production": "node scripts/site.mjs dev 4276 production",
     "build": "node scripts/site.mjs build",
     "preview": "node scripts/site.mjs preview",
     "test": "node --test"

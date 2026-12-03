@@ -62,6 +62,16 @@ test('different phone numbers cannot register the same player name', () => {
   assert.equal(play('register', { phone: second, name: '小鹿 Mina' })[0], 200);
 });
 
+test('new local activities count only registered players and actual plays', () => {
+  const { handle } = createActivity();
+  assert.deepEqual(handle('/api/admin/data', 'GET')[1], { environment: 'test', totalPlays: 0, players: [] });
+  const { admin, play } = fixture();
+  admin('open');
+  assert.deepEqual(play('rankings'), [200, []]);
+  assert.equal(play('register', { phone: '0900000085', name: '小麋鹿' })[1].rankings.length, 1);
+  assert.equal(play('start', { phone: '0900000085' })[1].totalPlays, 1);
+});
+
 test('new player names screen common profanity without rejecting ordinary Latin names', () => {
   const { admin, play } = fixture();
   admin('open');
@@ -98,22 +108,22 @@ test('closed activity rejects player data access and invalidates unfinished roun
 test('two browsers compete for one binding, rotation preserves it, release revokes old rounds and credentials', async () => {
   const activity = createActivity();
   // 以獨立的 Cookie 模擬兩個瀏覽器，包含重新整理、輪替及舊局重送。
-  async function request(path, body, { cookie, session, admin = false } = {}) {
+  async function request(path, body, { cookie, session, origin = 'http://localhost:4276' } = {}) {
     const req = Readable.from(body ? [JSON.stringify(body)] : []);
     req.method = body ? 'POST' : 'GET';
-    req.socket = { localPort: admin ? 4275 : 4274 };
+    req.socket = { localPort: 4276 };
     const host = 'localhost:' + req.socket.localPort;
-    req.headers = { host, origin: 'http://' + host, cookie, 'x-activity-session': session };
+    req.headers = { host, origin, cookie, 'x-activity-session': session };
     const res = {
       setHeader(name, value) { if (name === 'Set-Cookie') this.cookie = value; },
       writeHead(code) { this.code = code; },
       end(json) { this.data = JSON.parse(json); },
     };
-    await serveApi(req, res, activity, '/api/' + path, admin);
+    await serveApi(req, res, activity, '/api/' + path);
     return res;
   }
   let session = null;
-  const manage = (action, extra = {}) => request('admin', { session, action, ...extra }, { admin: true });
+  const manage = (action, extra = {}) => request('admin', { session, action, ...extra });
   const { data: { password } } = await manage('password');
   assert.match(password, /^[0-9]{6}$/);
   session = (await manage('open')).data.session;
@@ -141,7 +151,7 @@ test('two browsers compete for one binding, rotation preserves it, release revok
   assert.notEqual(rotated.password, password);
   assert.equal((await request('rankings', null, a)).code, 200);
   assert.equal((await request('unlock', { password: rotated.password }, b)).code, 409);
-  assert.equal((await request('admin', { action: 'release', session }, b)).code, 404);
+  assert.equal((await request('admin', { action: 'release', session }, { ...b, origin: 'https://example.test' })).code, 403);
   assert.equal((await manage('release', { bindingId: rotated.bindingId })).code, 200);
   assert.equal((await request('status', null, a)).data.authorized, false);
   assert.equal((await request('settle', { id, score: 99 }, a)).code, 403);

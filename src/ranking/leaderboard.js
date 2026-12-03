@@ -2,20 +2,13 @@ import { withStorageLock } from '../shared/storage-lock.js';
 
 const storageKey = 'christmas-game:players';
 export const isPlayerPhone = (value) => typeof value === 'string' && /^09\d{8}$/.test(value);
-const samplePlayers = [
-  ['小麋鹿', 18450], ['雪花隊長', 15280], ['叮噹', 12760],
-  ['星星', 10320], ['暖暖', 9840], ['小雪球', 8960],
-  ['薑餅人', 8410], ['紅圍巾', 7750], ['冬日松果', 7120],
-  ['月亮糖', 6380],
-].map(([label, score]) => ({ label, score }));
-
 const format = new Intl.NumberFormat('zh-TW');
 export const formatScore = (score) => format.format(score);
 
-export function rankPlayers(players, includeSamples = true) {
-  return [...(includeSamples ? samplePlayers : []), ...players.map(({ phone, score, name }) => ({
+export function rankPlayers(players) {
+  return players.map(({ phone, score, name }) => ({
     phone, score, label: name || '未命名玩家',
-  }))]
+  }))
     .sort((a, b) => b.score - a.score)
     .map((player, index) => ({ ...player, rank: index + 1 }));
 }

@@ -22,5 +22,10 @@ export async function activityRequest(path, data, {
     throw Error(error.name === 'TimeoutError' ? '連線逾時，請再試一次。' : '連不上遊戲，請稍後再試。');
   }
   if (!response.ok) throw Error(result?.error || '目前無法完成操作，請稍後再試。');
+  if (['rankings', 'register', 'start', 'settle'].includes(path) && ['127.0.0.1', 'localhost'].includes(location.hostname) &&
+    !response.headers.has('X-Activity-Data')) {
+    const { actualLocalActivityData } = await import('./legacy-local-data.js');
+    return actualLocalActivityData(path, result);
+  }
   return result;
 }

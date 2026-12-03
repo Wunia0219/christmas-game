@@ -62,7 +62,7 @@ export async function activityResponse(request, env, store = firestore(env), ver
     const includeGame = !readingDatabase && Boolean(state.session && (isPlayerData || adminPath || state.closing));
     if (includeGame) ({ state, version, game } = await store.read(true));
     const activity = createActivity(Date.now, state, value => mac('password', value), {
-      game, environment: env.ACTIVITY_ENVIRONMENT, includeSamples: false, playerKey: phone => mac('player', phone).toString('hex'),
+      game, environment: env.ACTIVITY_ENVIRONMENT, playerKey: phone => mac('player', phone).toString('hex'),
     });
     if (readingDatabase) return reply(...activity.handle(path, method));
     const before = JSON.stringify(activity.snapshotControl());

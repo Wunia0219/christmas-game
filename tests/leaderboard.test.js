@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createLeaderboardStore } from '../src/ranking/leaderboard.js';
+import { actualLocalActivityData } from '../src/activity/legacy-local-data.js';
 
 function memoryStorage() {
   const values = new Map();
@@ -17,12 +18,12 @@ test('a new phone starts at zero and settlement adds to its standing across relo
   const leaderboard = createLeaderboardStore(() => storage, () => undefined);
   await leaderboard.register(firstPhone);
   const rankings = await leaderboard.register(secondPhone);
-  assert.equal(rankings[0].label, '小麋鹿');
-  assert.deepEqual(rankings.at(-1), { phone: secondPhone, label: '未命名玩家', score: 0, rank: 12 });
+  assert.deepEqual(rankings.map(({ phone }) => phone), [firstPhone, secondPhone]);
+  assert.deepEqual(rankings.at(-1), { phone: secondPhone, label: '未命名玩家', score: 0, rank: 2 });
 
   const firstRun = await leaderboard.settle(secondPhone, 30);
-  assert.equal(firstRun.previous.rank, 12);
-  assert.equal(firstRun.current.rank, 11);
+  assert.equal(firstRun.previous.rank, 2);
+  assert.equal(firstRun.current.rank, 1);
   assert.equal(firstRun.current.score, 30);
   await leaderboard.register(secondPhone);
 
@@ -49,4 +50,25 @@ test('alternating phones keep independent cumulative scores', async () => {
   assert.equal(next.previous.score, 120);
   assert.equal(next.current.score, 170);
   assert.equal(leaderboard.rankings().find(({ phone }) => phone === second).score, 80);
+});
+
+test('previously started local test sessions can omit demo players without hiding real players', () => {
+  const rankings = [
+    ['小麋鹿', 18450], ['雪花隊長', 15280], ['叮噹', 12760],
+    ['星星', 10320], ['暖暖', 9840], ['小雪球', 8960],
+    ['薑餅人', 8410], ['紅圍巾', 7750], ['冬日松果', 7120],
+    ['月亮糖', 6380], ['月亮糖', 6380], ['玩家', 0],
+  ].map(([label, score], index) => ({ label, score, rank: index + 1, current: index === 10 }));
+
+  assert.deepEqual(actualLocalActivityData('rankings', rankings), [
+    { label: '月亮糖', score: 6380, rank: 1, current: true },
+    { label: '玩家', score: 0, rank: 2, current: false },
+  ]);
+  assert.equal(actualLocalActivityData('start', { totalPlays: 328 }).totalPlays, 1);
+  assert.equal(actualLocalActivityData('admin/data', { environment: 'test', totalPlays: 327 }).totalPlays, 0);
+  const settlement = actualLocalActivityData('settle', {
+    previous: { rank: 12, score: 0 }, current: rankings[10], rankings,
+  });
+  assert.equal(settlement.previous.rank, 2);
+  assert.equal(settlement.current.rank, 1);
 });

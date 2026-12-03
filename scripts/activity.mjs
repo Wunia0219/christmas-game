@@ -4,12 +4,12 @@ import { checkPlayerName, playerNameKey } from '../src/shared/player-name.js';
 
 // 開發用資料只存在本機伺服器記憶體。每次開放的場次都有獨立識別碼。
 export function createActivity(now = Date.now, control = {}, hashPassword = (value) => createHash('sha256').update(value).digest(),
-  { game = {}, playerKey = value => value, includeSamples = true, environment = 'test' } = {}) {
+  { game = {}, playerKey = value => value, environment = 'test' } = {}) {
   const players = new Map(game.players);
   const runs = new Map(game.runs);
   let session = control.session ?? null;
   let closing = control.closing ?? false;
-  let plays = game.plays ?? (includeSamples ? 327 : 0);
+  let plays = game.plays ?? 0;
   let passwordHash = control.passwordHash ? Buffer.from(control.passwordHash, 'hex') : null;
   let passwordVersion = control.passwordVersion ?? 0;
   let binding = control.binding ?? null;
@@ -31,7 +31,7 @@ export function createActivity(now = Date.now, control = {}, hashPassword = (val
   }
 
   function rankings(phone) {
-    return rankPlayers([...players.values()], includeSamples).map((row) => ({
+    return rankPlayers([...players.values()]).map((row) => ({
       label: row.label, score: row.score, rank: row.rank, current: Boolean(phone && phone === row.phone),
     }));
   }
@@ -40,7 +40,7 @@ export function createActivity(now = Date.now, control = {}, hashPassword = (val
     return {
       environment,
       totalPlays: plays,
-      players: rankPlayers([...players.values()], false).map(({ label, rank, score }) => ({ name: label, rank, score })),
+      players: rankPlayers([...players.values()]).map(({ label, rank, score }) => ({ name: label, rank, score })),
     };
   }
 
@@ -187,12 +187,10 @@ export function isAdminPath(path) {
   return path === '/api/admin' || path === '/api/admin/data';
 }
 
-export async function serveApi(request, response, activity, path, adminPort) {
+export async function serveApi(request, response, activity, path) {
   let status = 400, result = { error: '無效的請求' };
   try {
-    if (adminPort !== isAdminPath(path)) {
-      status = 404;
-    } else if (request.method === 'POST' && request.headers.origin !== 'http://' + request.headers.host) {
+    if (request.method === 'POST' && request.headers.origin !== 'http://' + request.headers.host) {
       status = 403;
     } else {
       let body = '';
@@ -202,11 +200,12 @@ export async function serveApi(request, response, activity, path, adminPort) {
       }
       const data = body ? JSON.parse(body) : {};
       if (data && typeof data === 'object') {
-        const device = adminPort ? null : browserDevice(request, response, path === '/api/status' && request.method === 'GET');
+        const device = isAdminPath(path) ? null : browserDevice(request, response, path === '/api/status' && request.method === 'GET');
         [status, result] = activity.handle(path, request.method, data, request.headers['x-activity-session'] ?? data.session, device);
       }
     }
   } catch { /* 回傳 400，不寫入資料。 */ }
-  response.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+  response.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store',
+    'X-Activity-Data': 'registered-only' });
   response.end(JSON.stringify(result));
 }
