@@ -1,5 +1,6 @@
 import { createHash, createHmac, randomBytes, randomInt, randomUUID, timingSafeEqual } from 'node:crypto';
 import { isPlayerPhone, rankPlayers } from '../src/ranking/leaderboard.js';
+import { checkPlayerName, playerNameKey } from '../src/shared/player-name.js';
 
 // 開發用資料只存在本機伺服器記憶體。每次開放的場次都有獨立識別碼。
 export function createActivity(now = Date.now, control = {}, hashPassword = (value) => createHash('sha256').update(value).digest(),
@@ -106,9 +107,13 @@ export function createActivity(now = Date.now, control = {}, hashPassword = (val
       if (!player?.name) {
         if (path === '/api/start') return [409, { error: '請先輸入玩家名稱。' }];
         if (data.name === undefined) return [200, { needsName: true }];
-        const name = typeof data.name === 'string' ? data.name.normalize('NFC').trim() : '';
-        if (!name || name.length > 24 || /[\p{Cc}\p{Bidi_Control}]/u.test(name)) {
-          return [400, { error: '請輸入 1–24 字的玩家名稱。' }];
+        const { name, error } = checkPlayerName(data.name);
+        if (error) return [400, { error }];
+        const nameKey = playerNameKey(name);
+        for (const { name: registeredName } of players.values()) {
+          if (registeredName && playerNameKey(registeredName) === nameKey) {
+            return [409, { error: '這個名字已有人使用，請換一個。' }];
+          }
         }
         player = { phone, name, score: player?.score ?? 0 };
         players.set(phone, player);

@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { Readable } from 'node:stream';
 import { createActivity, serveApi } from '../scripts/activity.mjs';
 
-function fixture(clock) {
-  const { handle } = createActivity(clock);
+function fixture(clock, options) {
+  const { handle } = createActivity(clock, undefined, undefined, options);
   const status = () => handle('/api/status', 'GET')[1];
   const change = (action) => handle('/api/admin', 'POST', { action, session: status().session });
   const password = change('password')[1].password;
@@ -17,6 +17,62 @@ function fixture(clock) {
     handle('/api/' + path, data ? 'POST' : 'GET', data, session, 'fixture-device');
   return { status, admin, play };
 }
+
+test('new player names count visible characters and allow mixed scripts and symbols', () => {
+  const { admin, play } = fixture();
+  admin('open');
+  const phone = '0900000081';
+  assert.deepEqual(play('register', { phone }), [200, { needsName: true }]);
+  for (const name of ['', '   ', '小鹿★ㄅMia👩‍💻!', '小\t鹿']) {
+    assert.equal(play('register', { phone, name })[0], 400);
+  }
+  const [status, player] = play('register', { phone, name: '  小鹿★ㄅMia👩‍💻  ' });
+  assert.equal(status, 200);
+  assert.equal(player.name, '小鹿★ㄅMia👩‍💻');
+  const accented = play('register', { phone: '0900000082', name: '小鹿★ㄅMiae\u0301' });
+  assert.equal(accented[0], 200);
+  assert.equal(accented[1].name, '小鹿★ㄅMiaé');
+  assert.equal(play('register', { phone: '0900000083', name: '★' })[0], 200);
+});
+
+test('previously registered longer names still log in and can start a round', () => {
+  const phone = '0900000084';
+  const name = '去年活動留下的長名字';
+  const { admin, play } = fixture(undefined, { game: { players: [[phone, { phone, name, score: 120 }]] } });
+  admin('open');
+  const [status, player] = play('register', { phone });
+  assert.equal(status, 200);
+  assert.equal(player.name, name);
+  assert.equal(play('start', { phone })[0], 201);
+});
+
+test('different phone numbers cannot register the same player name', () => {
+  const { admin, play } = fixture();
+  admin('open');
+  const first = '0900000085';
+  const second = '0900000086';
+  const name = '小鹿 Mia';
+  assert.equal(play('register', { phone: first, name })[0], 200);
+  for (const candidate of [name, '  小鹿  ＭＩＡ  ']) {
+    assert.deepEqual(play('register', { phone: second, name: candidate }),
+      [409, { error: '這個名字已有人使用，請換一個。' }]);
+  }
+  assert.equal(play('register', { phone: first })[1].name, name);
+  assert.deepEqual(play('register', { phone: second })[1], { needsName: true });
+  assert.equal(play('register', { phone: second, name: '小鹿 Mina' })[0], 200);
+});
+
+test('new player names screen common profanity without rejecting ordinary Latin names', () => {
+  const { admin, play } = fixture();
+  admin('open');
+  const phone = '0900000087';
+  for (const name of ['SB', '小鹿Ｓ．Ｂ', 'S\u200bB', 'CNM88', 'NMSL', 'Shǎ bī', '小傻★逼', '雞掰', '幹你娘', 'FUCK']) {
+    assert.deepEqual(play('register', { phone, name }), [400, { error: '請換一個適合公開顯示的名字。' }], name);
+  }
+  for (const [index, name] of ['USB小鹿', 'XiaoLu', '幹部', 'Mia★ㄅ'].entries()) {
+    assert.equal(play('register', { phone: '090000008' + index, name })[0], 200, name);
+  }
+});
 
 test('closed activity rejects player data access and invalidates unfinished rounds across reopening', () => {
   const { status, admin, play } = fixture();

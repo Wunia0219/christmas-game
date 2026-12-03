@@ -1,6 +1,7 @@
 import { reducedMotion } from '../shared/motion.js';
 import { formatScore, isPlayerPhone } from '../ranking/leaderboard.js';
 import { activityRequest } from '../activity/client.js';
+import { checkPlayerName, playerNameLimit } from '../shared/player-name.js';
 
 const phone = document.getElementById('player-phone');
 const phoneDialog = document.getElementById('phone-dialog');
@@ -9,10 +10,13 @@ const phoneHint = document.getElementById('phone-hint');
 const phoneStep = document.getElementById('phone-step');
 const phoneTitle = document.getElementById('phone-step-title');
 const nameTitle = document.getElementById('name-step-title');
+const nameStep = document.getElementById('name-step');
 const name = document.getElementById('player-name');
+const nameCount = document.getElementById('player-name-count');
 const submit = phone.form.querySelector('button[type="submit"]');
 const phoneViewport = window.visualViewport;
 const defaultPhoneHint = phoneHint.textContent;
+const playerNameHint = `最多 ${playerNameLimit} 個字元，會顯示在排行榜上。`;
 const phoneDigits = (value) => value.normalize('NFKC').replace(/\D/g, '');
 const formatPhoneDigits = (digits) => [digits.slice(0, 2), digits.slice(2, 5), digits.slice(5, 8)].filter(Boolean).join('-');
 let confirmedPlayer;
@@ -29,6 +33,23 @@ function renderPlayerPreview() {
   playerPreview.classList.toggle('player-placeholder', !confirmedPlayer);
 }
 
+function updatePlayerName() {
+  const validation = checkPlayerName(name.value);
+  const error = name.value ? validation.error : '';
+  nameCount.textContent = `${validation.length} / ${playerNameLimit}`;
+  nameCount.toggleAttribute('data-over-limit', validation.length > playerNameLimit);
+  name.setCustomValidity(error);
+  if (error) name.setAttribute('aria-invalid', 'true');
+  else name.removeAttribute('aria-invalid');
+  return validation;
+}
+
+function showPlayerNameHint() {
+  const { error } = updatePlayerName();
+  const hint = name.value && error ? error : playerNameHint;
+  if (phoneHint.textContent !== hint) phoneHint.textContent = hint;
+}
+
 function clearPhoneDraft() {
   lookup?.abort();
   lookup = undefined;
@@ -37,7 +58,8 @@ function clearPhoneDraft() {
   phone.value = '';
   phone.disabled = phoneStep.hidden = phoneTitle.hidden = false;
   name.value = '';
-  name.disabled = name.hidden = nameTitle.hidden = true;
+  updatePlayerName();
+  name.disabled = nameStep.hidden = nameTitle.hidden = true;
   phone.required = false;
   phone.readOnly = name.readOnly = submit.disabled = false;
   submit.textContent = '繼續';
@@ -79,6 +101,10 @@ document.getElementById('cancel-phone').addEventListener('click', () => phoneDia
 phoneDialog.addEventListener('close', () => {
   if (!phoneDialog.open) clearPhoneDraft();
 });
+name.addEventListener('input', (event) => {
+  if (!event.isComposing) showPlayerNameHint();
+});
+name.addEventListener('compositionend', showPlayerNameHint);
 phone.form.addEventListener('submit', async (event) => {
   event.preventDefault();
   if (lookup) return;
@@ -91,11 +117,16 @@ phone.form.addEventListener('submit', async (event) => {
   }
   const playerPhone = pendingPhone || `09${suffix}`;
   if (!isPlayerPhone(playerPhone)) return;
+  const playerName = pendingPhone ? updatePlayerName() : null;
+  if (playerName?.error) {
+    name.reportValidity();
+    return;
+  }
   const request = new AbortController();
   lookup = request;
   phone.readOnly = name.readOnly = submit.disabled = true;
   try {
-    const data = pendingPhone ? { phone: playerPhone, name: name.value } : { phone: playerPhone };
+    const data = playerName ? { phone: playerPhone, name: playerName.name } : { phone: playerPhone };
     const result = await activityRequest('register', data, {
       signal: AbortSignal.any([request.signal, AbortSignal.timeout(8000)]),
     });
@@ -103,9 +134,9 @@ phone.form.addEventListener('submit', async (event) => {
     if (result.needsName) {
       pendingPhone = playerPhone;
       phone.disabled = phoneStep.hidden = phoneTitle.hidden = true;
-      name.disabled = name.hidden = nameTitle.hidden = false;
+      name.disabled = nameStep.hidden = nameTitle.hidden = false;
       name.required = true;
-      phoneHint.textContent = '第一次玩？取個名字吧！這個名字會顯示在排行榜上。';
+      showPlayerNameHint();
       submit.textContent = '完成';
       name.focus({ preventScroll: true });
       return;

@@ -317,6 +317,10 @@
   font-size: 1.25rem;
 }
 
+.lobby-name-step { display: grid; gap: 4px; }
+.lobby-name-count { text-align: end; font-variant-numeric: tabular-nums; }
+.lobby-phone-form .lobby-name-count[data-over-limit] { color: #ffc5b6; }
+
 .lobby-phone-actions {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);

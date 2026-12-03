@@ -64,6 +64,15 @@ test('cloud gate persists one binding across competing requests and enforces clo
   session = closed.session;
   session = (await manage('open')).session;
   assert.equal((await call('register', { phone })).rankings[0].score, 360);
+  const contenders = [
+    { phone: '0900000002', name: 'Mia★' },
+    { phone: '0900000003', name: 'ＭＩＡ★' },
+  ];
+  const registrations = await Promise.all(contenders.map(player => request('register', player, other)));
+  assert.deepEqual(registrations.map(response => response.status).sort(), [200, 409]);
+  const loser = contenders[registrations.findIndex(response => response.status === 409)];
+  assert.deepEqual(await call('register', { phone: loser.phone }), { needsName: true });
+  assert.equal((await call('register', { phone: loser.phone, name: 'Mina★' })).name, 'Mina★');
 });
 
 test('test and production use separate Firestore documents and the admin viewer only reads its own data', async (t) => {
