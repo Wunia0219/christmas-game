@@ -72,15 +72,26 @@ test('new local activities count only registered players and actual plays', () =
   assert.equal(play('start', { phone: '0900000085' })[1].totalPlays, 1);
 });
 
-test('new player names screen common profanity without rejecting ordinary Latin names', () => {
+test('new player names screen common Taiwanese profanity without rejecting ordinary names', () => {
   const { admin, play } = fixture();
   admin('open');
   const phone = '0900000087';
-  for (const name of ['SB', '小鹿Ｓ．Ｂ', 'S\u200bB', 'CNM88', 'NMSL', 'Shǎ bī', '小傻★逼', '雞掰', '幹你娘', 'FUCK']) {
+  for (const name of [
+    'SB', '小鹿Ｓ．Ｂ', 'S\u200bB', 'CNM88', 'NMSL', 'Shǎ bī', '小傻★逼', '雞掰', '幹你娘', 'FUCK',
+    'e04', 'Ｅ０４', 'e.0.4', 'e04su3', 'e04小鹿', 'G8', 'ㄍㄢˋ', '幹',
+    '媽的', '妈的', '他媽的', '媽・的啦', '操', '我操', '操你', '淦恁娘', '★膣屄', '靠北啦', '衝三小',
+    'ㄇㄉ', 'ㄊㄇㄉ', 'ㄍㄋㄋ', 'ㄘㄠˋ', 'ㄇㄚ˙ㄉㄜ', 'ㄇㄚㄉㄜ˙', '小鹿ㄘㄠˋ',
+    'cào', 'wocao', 'tamade', 'tsi-bai', 'khàu-pē', 'W.T.F.', 'shit',
+  ]) {
     assert.deepEqual(play('register', { phone, name }), [400, { error: '請換一個適合公開顯示的名字。' }], name);
   }
-  for (const [index, name] of ['USB小鹿', 'XiaoLu', '幹部', 'Mia★ㄅ'].entries()) {
-    assert.equal(play('register', { phone: '090000008' + index, name })[0], 200, name);
+  const ordinaryNames = [
+    'USB小鹿', 'XiaoLu', '幹部', 'Mia★ㄅ', 'MiaE04', 'Luna04', '操場', '操作員',
+    '媽媽的愛', '雞排', '靠背墊', '三小時', 'Cáo', 'Gan', 'Class', 'Made', 'ㄅㄆㄇ',
+  ];
+  for (const [index, name] of ordinaryNames.entries()) {
+    const playerPhone = '09' + String(800 + index).padStart(8, '0');
+    assert.equal(play('register', { phone: playerPhone, name })[0], 200, name);
   }
 });
 

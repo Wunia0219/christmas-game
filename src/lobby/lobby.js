@@ -33,6 +33,11 @@ function renderPlayerPreview() {
   playerPreview.classList.toggle('player-placeholder', !confirmedPlayer);
 }
 
+function setPhoneHint(message, isError = false) {
+  phoneHint.toggleAttribute('data-error', isError);
+  if (phoneHint.textContent !== message) phoneHint.textContent = message;
+}
+
 function updatePlayerName() {
   const validation = checkPlayerName(name.value);
   const error = name.value ? validation.error : '';
@@ -46,8 +51,8 @@ function updatePlayerName() {
 
 function showPlayerNameHint() {
   const { error } = updatePlayerName();
-  const hint = name.value && error ? error : playerNameHint;
-  if (phoneHint.textContent !== hint) phoneHint.textContent = hint;
+  if (name.value && error) setPhoneHint(error, true);
+  else setPhoneHint(playerNameHint);
 }
 
 function clearPhoneDraft() {
@@ -63,7 +68,7 @@ function clearPhoneDraft() {
   phone.required = false;
   phone.readOnly = name.readOnly = submit.disabled = false;
   submit.textContent = '繼續';
-  phoneHint.textContent = defaultPhoneHint;
+  setPhoneHint(defaultPhoneHint);
 }
 
 export function clearPlayerPhone() {
@@ -83,7 +88,7 @@ export function openPhoneDialog(onConfirmed) {
   if (phoneDialog.open) return;
   onPhoneConfirmed = onConfirmed;
   phone.required = Boolean(onConfirmed);
-  phoneHint.textContent = defaultPhoneHint;
+  setPhoneHint(defaultPhoneHint);
   phoneDialog.showModal();
   placePhoneDialog();
   // 在點擊事件內聚焦才能叫出手機鍵盤。
@@ -105,6 +110,12 @@ name.addEventListener('input', (event) => {
   if (!event.isComposing) showPlayerNameHint();
 });
 name.addEventListener('compositionend', showPlayerNameHint);
+name.addEventListener('invalid', (event) => {
+  event.preventDefault();
+  setPhoneHint(updatePlayerName().error, true);
+  name.setAttribute('aria-invalid', 'true');
+  name.focus({ preventScroll: true });
+});
 phone.form.addEventListener('submit', async (event) => {
   event.preventDefault();
   if (lookup) return;
@@ -149,7 +160,7 @@ phone.form.addEventListener('submit', async (event) => {
     clearPhoneDraft();
     startGame?.();
   } catch (error) {
-    if (lookup === request) phoneHint.textContent = error.message;
+    if (lookup === request) setPhoneHint(error.message, true);
   } finally {
     if (lookup === request) {
       lookup = undefined;
