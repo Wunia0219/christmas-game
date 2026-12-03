@@ -31,7 +31,7 @@
 
 ## 排行榜與資料
 
-這一階段請使用測試號碼。排行榜含十筆示範成績，參與次數以 327 為起始展示值。玩家、單局與累計成績存於本機伺服器記憶體，關閉再開放會保留已結算成績，重啟程序會重設測試資料。排行榜 API 僅傳回遮罩號碼。舊版瀏覽器儲存資料不會匯入。
+玩家第一次輸入手機號碼時須設定名稱，之後以同一號碼繼續累計分數。排行榜顯示玩家名稱。雲端把手機號碼轉成伺服器金鑰簽出的識別碼再存入 Firestore，成績和名稱在關閉或重部署後保留。本機測試含十筆示範成績和 327 次起始參與次數，資料隨程序重啟重設。
 
 開局、讀榜和結算均由伺服器檢查活動狀態及場次。玩家離場會釋出未完成的局，連續 90 秒無心跳也會釋出，以免中斷連線的分頁卡住預定關閉。
 
@@ -53,12 +53,12 @@
 
 ## Netlify 手動發布
 
-此專案的 GitHub `main` 用於保存開發進度，Netlify 正式站採手動部署。預設建置的靜態頁需要同源的活動 API。手動發布前，可設定 `CLOUD_API_ORIGIN` 為已驗收的 HTTPS Worker 網址再執行 `npm run build`，建置會產生 Netlify 的 API 代理與管理頁轉址。雲端開局與成績功能屬於下一階段，完整活動上線前需完成驗收。
+此專案的 GitHub `main` 用於保存開發進度，Netlify 正式站採手動部署。預設建置的靜態頁需要同源的活動 API。手動發布前，可設定 `CLOUD_API_ORIGIN` 為已驗收的 HTTPS Worker 網址再執行 `npm run build`，建置會產生 Netlify 的 API 代理與管理頁轉址。
 
 ## 雲端活動控制
 
-測試站為 [玩家頁](https://ds-xmas-activity.nini900219.workers.dev/) 與 [管理頁](https://ds-xmas-activity.nini900219.workers.dev/admin/)。管理員用指定 Google 帳號登入，可更換六碼密碼、開關活動及解除綁定。公開頁面會在下次狀態更新時退出，所有玩家資料請求均檢查即時授權。此階段可驗證到進入大廳，未開放雲端開局、排行榜與結算。
+測試站為 [玩家頁](https://ds-xmas-activity.nini900219.workers.dev/) 與 [管理頁](https://ds-xmas-activity.nini900219.workers.dev/admin/)。管理員用指定 Google 帳號登入，可更換六碼密碼、開關活動及解除綁定。公開頁面會在下次狀態更新時退出，所有玩家資料請求均檢查即時授權。
 
-活動設定存於 `ds-xmas` 專案台灣區 Firestore 的 `activity/control`。更新時核對文件版本，確保同時啟用的兩個瀏覽器只有一個可成功。Worker 的 Firebase Auth 專用帳號由 `firestore.rules` 以 UID 限定為只可讀寫該文件。Worker Secrets 保存 `STORE_EMAIL`、`STORE_PASSWORD` 和簽章用的 `ACTIVITY_SECRET`。重新部署時沿用這些值，更換簽章金鑰會使既有密碼和裝置憑證失效。
+活動設定和遊戲資料存於 `ds-xmas` 專案台灣區 Firestore 的 `activity/control`。查詢入口狀態時只取活動設定。更新時核對文件版本，同時啟用的兩個瀏覽器只有一個可成功，結算重送也只會加一次分。Worker 的 Firebase Auth 專用帳號由 `firestore.rules` 以 UID 限定為只可讀寫該文件。Worker Secrets 保存 `STORE_EMAIL`、`STORE_PASSWORD` 和簽章用的 `ACTIVITY_SECRET`。重新部署時沿用金鑰，才能保留手機號碼與玩家紀錄的對應、既有密碼及裝置憑證。
 
 依序執行 `npm test` 和 `npx wrangler deploy --dry-run` 可驗證測試與建置。手動執行 `npx wrangler deploy` 會更新獨立的 Cloudflare 測試站。Firebase 規則可在該專案的 Firestore「規則」頁發布。

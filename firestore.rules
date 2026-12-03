@@ -6,8 +6,9 @@ service cloud.firestore {
         return request.auth != null && request.auth.uid == 'BtpiUeHH19b33YbhJY9WNMbsWiJ3';
       }
       allow get: if isWorker();
-      allow create, update: if isWorker() && request.resource.data.keys().hasOnly(['control'])
-        && request.resource.data.control is string && request.resource.data.control.size() < 4096;
+      allow create, update: if isWorker() && request.resource.data.keys().hasOnly(['control', 'game'])
+        && request.resource.data.control is string && request.resource.data.control.size() < 4096
+        && request.resource.data.get('game', '') is string;
     }
   }
 }

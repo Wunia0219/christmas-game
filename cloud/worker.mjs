@@ -49,16 +49,21 @@ export async function activityResponse(request, env, store = firestore(env), ver
     headers.set('Set-Cookie', cookieName + '=' + device + '.' + mac('cookie', device).toString('hex') +
       '; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=2592000');
   }
+  const expected = request.headers.get('X-Activity-Session') ?? data.session;
+  const isPlayerData = !controlRoutes.has(path);
+  const playerAuthorized = state => state.session && state.session === expected && state.binding?.device === device;
   for (let attempt = 0; attempt < 5; attempt++) {
-    const { state, version } = await store.read();
-    const activity = createActivity(Date.now, state, value => mac('password', value));
-    const expected = request.headers.get('X-Activity-Session') ?? data.session;
-    if (!controlRoutes.has(path)) {
-      const status = activity.handle('/api/status', 'GET', {}, null, device)[1];
-      if (!status.authorized || expected !== status.session) return reply(403, { error: '此裝置尚未取得活動授權。' });
-      return reply(503, { error: '雲端成績服務尚未開放。' });
+    let { state, version, game } = await store.read();
+    if (isPlayerData && !playerAuthorized(state)) {
+      return reply(403, { error: '此裝置尚未取得活動授權。' });
     }
+    const includeGame = Boolean(state.session && (isPlayerData || path === '/api/admin' || state.closing));
+    if (includeGame) ({ state, version, game } = await store.read(true));
+    const activity = createActivity(Date.now, state, value => mac('password', value), {
+      game, includeSamples: false, playerKey: phone => mac('player', phone).toString('hex'),
+    });
     const before = JSON.stringify(activity.snapshotControl());
+    const gameBefore = includeGame ? JSON.stringify(activity.snapshotGame()) : undefined;
     let throttle = state.throttle ?? null;
     const now = Date.now();
     const checkingCode = path === '/api/unlock' && method === 'POST' && device && state.session &&
@@ -71,8 +76,10 @@ export async function activityResponse(request, env, store = firestore(env), ver
     }
     if (code === 200 && (checkingCode || (path === '/api/admin' && data.action === 'password'))) throttle = null;
     const next = activity.snapshotControl();
-    if (before === JSON.stringify(next) && throttle === (state.throttle ?? null)) return reply(code, result);
-    if (await store.save({ ...next, throttle }, version)) return reply(code, result);
+    const nextGame = includeGame ? activity.snapshotGame() : undefined;
+    const gameChanged = includeGame && gameBefore !== JSON.stringify(nextGame);
+    if (!gameChanged && before === JSON.stringify(next) && throttle === (state.throttle ?? null)) return reply(code, result);
+    if (await store.save({ ...next, throttle }, version, gameChanged ? nextGame : undefined)) return reply(code, result);
   }
   return reply(409, { error: '活動剛剛有變動，請重試。' });
 }

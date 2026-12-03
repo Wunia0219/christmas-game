@@ -18,19 +18,25 @@ export function firestore(env) {
     '/databases/(default)/documents/activity/control';
   async function headers() { return { Authorization: 'Bearer ' + await login(env), 'Content-Type': 'application/json' }; }
   return {
-    async read() {
-      const response = await fetch(url, { headers: await headers(), cache: 'no-store' });
+    async read(includeGame = false) {
+      const query = includeGame ? '' : '?mask.fieldPaths=control';
+      const response = await fetch(url + query, { headers: await headers(), cache: 'no-store' });
       if (response.status === 404) return { state: {}, version: null };
       if (!response.ok) throw Error('Cannot read activity');
       const doc = await response.json();
-      return { state: JSON.parse(doc.fields.control.stringValue), version: doc.updateTime };
+      const state = JSON.parse(doc.fields.control.stringValue);
+      const game = includeGame && doc.fields.game ? JSON.parse(doc.fields.game.stringValue) : undefined;
+      return { state, game, version: doc.updateTime };
     },
-    async save(state, version) {
+    async save(state, version, game) {
       const condition = new URLSearchParams(version
         ? { 'currentDocument.updateTime': version } : { 'currentDocument.exists': 'false' });
+      const fields = { control: { stringValue: JSON.stringify(state) } };
+      if (game) fields.game = { stringValue: JSON.stringify(game) };
+      for (const field of Object.keys(fields)) condition.append('updateMask.fieldPaths', field);
       const response = await fetch(url + '?' + condition, {
         method: 'PATCH', headers: await headers(),
-        body: JSON.stringify({ fields: { control: { stringValue: JSON.stringify(state) } } }),
+        body: JSON.stringify({ fields }),
       });
       if (response.ok) return true;
       const error = await response.json();

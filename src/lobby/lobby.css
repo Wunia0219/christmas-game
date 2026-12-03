@@ -224,7 +224,7 @@
 .lobby-phone-prefix { color: var(--lobby-gold); }
 .phone-placeholder { color: #b3a997; }
 
-.lobby-phone-trigger, .lobby-phone input {
+.lobby-phone-trigger, .lobby-phone input, #player-name {
   width: 100%;
   border: 2px solid #4b6273;
   border-radius: 5px;
@@ -298,6 +298,13 @@
 }
 
 .lobby-phone input::placeholder { color: #b3a997; opacity: 1; }
+
+#player-name {
+  min-height: 56px;
+  padding-inline: 14px;
+  font: inherit;
+  font-size: 1.25rem;
+}
 
 .lobby-phone-actions {
   display: grid;

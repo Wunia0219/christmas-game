@@ -2,12 +2,13 @@ import { createHash, createHmac, randomBytes, randomInt, randomUUID, timingSafeE
 import { isPlayerPhone, rankPlayers } from '../src/ranking/leaderboard.js';
 
 // 開發用資料只存在本機伺服器記憶體。每次開放的場次都有獨立識別碼。
-export function createActivity(now = Date.now, control = {}, hashPassword = (value) => createHash('sha256').update(value).digest()) {
-  const players = new Map();
-  const runs = new Map();
+export function createActivity(now = Date.now, control = {}, hashPassword = (value) => createHash('sha256').update(value).digest(),
+  { game = {}, playerKey = value => value, includeSamples = true } = {}) {
+  const players = new Map(game.players);
+  const runs = new Map(game.runs);
   let session = control.session ?? null;
   let closing = control.closing ?? false;
-  let plays = 327;
+  let plays = game.plays ?? (includeSamples ? 327 : 0);
   let passwordHash = control.passwordHash ? Buffer.from(control.passwordHash, 'hex') : null;
   let passwordVersion = control.passwordVersion ?? 0;
   let binding = control.binding ?? null;
@@ -29,7 +30,7 @@ export function createActivity(now = Date.now, control = {}, hashPassword = (val
   }
 
   function rankings(phone) {
-    return rankPlayers([...players.values()]).map((row) => ({
+    return rankPlayers([...players.values()], includeSamples).map((row) => ({
       label: row.label, score: row.score, rank: row.rank, current: Boolean(phone && phone === row.phone),
     }));
   }
@@ -88,15 +89,26 @@ export function createActivity(now = Date.now, control = {}, hashPassword = (val
     if (path === '/api/register' || path === '/api/start') {
       if (closing) return [409, { error: '活動即將關閉，已停止接受新局。' }];
       if (!isPlayerPhone(data.phone)) return [400, { error: '手機號碼格式錯誤' }];
-      if (!players.has(data.phone)) players.set(data.phone, { phone: data.phone, score: 0 });
-      if (path === '/api/register') return [200, rankings(data.phone)];
+      const phone = playerKey(data.phone);
+      let player = players.get(phone);
+      if (!player?.name) {
+        if (path === '/api/start') return [409, { error: '請先輸入玩家名稱。' }];
+        if (data.name === undefined) return [200, { needsName: true }];
+        const name = typeof data.name === 'string' ? data.name.normalize('NFC').trim() : '';
+        if (!name || name.length > 24 || /[\p{Cc}\p{Bidi_Control}]/u.test(name)) {
+          return [400, { error: '請輸入 1–24 字的玩家名稱。' }];
+        }
+        player = { phone, name, score: player?.score ?? 0 };
+        players.set(phone, player);
+      }
+      if (path === '/api/register') return [200, { name: player.name, rankings: rankings(phone) }];
       const id = randomUUID();
-      runs.set(id, { phone: data.phone, expires: now() + 90000, launched: false });
+      runs.set(id, { phone, expires: now() + 90000, launched: false });
       return [201, { id, totalPlays: plays + 1 }];
     }
     const run = runs.get(data.id);
     if (!run) return [410, { error: '這一局已結束，請回到大廳。' }];
-    if (path === '/api/settle' && run.result) return [200, run.result];
+    if (path === '/api/settle' && run.result) return [200, { ...run.result, rankings: rankings(run.phone) }];
     if (run.result) return [410, { error: '這一局已結算' }];
     if (path === '/api/heartbeat') {
       run.expires = now() + 90000;
@@ -113,16 +125,19 @@ export function createActivity(now = Date.now, control = {}, hashPassword = (val
       const previous = rankings(run.phone).find((row) => row.current);
       player.score += data.score;
       const rows = rankings(run.phone);
-      run.result = { previous, current: rows.find((row) => row.current), score: data.score, rankings: rows };
+      run.result = { previous, current: rows.find((row) => row.current), score: data.score };
       activeCount();
-      return [200, run.result];
+      return [200, { ...run.result, rankings: rows }];
     } else return [404, { error: '找不到此功能' }];
     return [200, {}];
   }
   function snapshotControl() {
     return { session, closing, passwordHash: passwordHash?.toString('hex') ?? null, passwordVersion, binding };
   }
-  return { handle, snapshotControl };
+  function snapshotGame() {
+    return { plays, players: [...players], runs: [...runs] };
+  }
+  return { handle, snapshotControl, snapshotGame };
 }
 
 // 簽章讓伺服器能辨識自己核發的瀏覽器憑證，不必保存每個訪客的狀態。

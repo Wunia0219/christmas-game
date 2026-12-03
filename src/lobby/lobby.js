@@ -6,12 +6,19 @@ const phone = document.getElementById('player-phone');
 const phoneDialog = document.getElementById('phone-dialog');
 const phonePreview = document.getElementById('phone-preview');
 const phoneHint = document.getElementById('phone-hint');
+const phoneStep = document.getElementById('phone-step');
+const phoneTitle = document.getElementById('phone-step-title');
+const nameTitle = document.getElementById('name-step-title');
+const name = document.getElementById('player-name');
+const submit = phone.form.querySelector('button[type="submit"]');
 const phoneViewport = window.visualViewport;
 const defaultPhoneHint = phoneHint.textContent;
 const phoneDigits = (value) => value.normalize('NFKC').replace(/\D/g, '');
 const formatPhoneDigits = (digits) => [digits.slice(0, 2), digits.slice(2, 5), digits.slice(5, 8)].filter(Boolean).join('-');
 let confirmedPhone = '';
 let onPhoneConfirmed;
+let pendingPhone = '';
+let lookup;
 
 export function getPlayerPhone() {
   return confirmedPhone;
@@ -23,9 +30,16 @@ function renderPhonePreview() {
 }
 
 function clearPhoneDraft() {
+  lookup?.abort();
+  lookup = undefined;
   onPhoneConfirmed = undefined;
+  pendingPhone = '';
   phone.value = '';
+  phone.disabled = phoneStep.hidden = phoneTitle.hidden = false;
+  name.value = '';
+  name.disabled = name.hidden = nameTitle.hidden = true;
   phone.required = false;
+  phone.readOnly = name.readOnly = submit.disabled = false;
   phoneHint.textContent = defaultPhoneHint;
 }
 
@@ -65,23 +79,50 @@ document.getElementById('cancel-phone').addEventListener('click', () => phoneDia
 phoneDialog.addEventListener('close', () => {
   if (!phoneDialog.open) clearPhoneDraft();
 });
-phone.form.addEventListener('submit', (event) => {
+phone.form.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  if (lookup) return;
   const suffix = phoneDigits(phone.value);
-  confirmedPhone = suffix.length === 8 ? `09${suffix}` : '';
-  renderPhonePreview();
-  if (confirmedPhone) {
-    const playerPhone = confirmedPhone;
-    void activityRequest('register', { phone: playerPhone }).then((rankings) => {
-      if (playerPhone === confirmedPhone) renderLeaderboard(rankings);
-    }).catch((error) => { document.getElementById('activity-error').textContent = error.message; });
-  }
-
-  if (onPhoneConfirmed && confirmedPhone) {
-    event.preventDefault();
-    const startGame = onPhoneConfirmed;
-    onPhoneConfirmed = undefined;
+  if (!pendingPhone && !suffix) {
+    confirmedPhone = '';
+    renderPhonePreview();
     phoneDialog.close();
-    startGame();
+    return;
+  }
+  const playerPhone = pendingPhone || `09${suffix}`;
+  if (!isPlayerPhone(playerPhone)) return;
+  const request = new AbortController();
+  lookup = request;
+  phone.readOnly = name.readOnly = submit.disabled = true;
+  try {
+    const data = pendingPhone ? { phone: playerPhone, name: name.value } : { phone: playerPhone };
+    const result = await activityRequest('register', data, {
+      signal: AbortSignal.any([request.signal, AbortSignal.timeout(8000)]),
+    });
+    if (lookup !== request || !phoneDialog.open) return;
+    if (result.needsName) {
+      pendingPhone = playerPhone;
+      phone.disabled = phoneStep.hidden = phoneTitle.hidden = true;
+      name.disabled = name.hidden = nameTitle.hidden = false;
+      name.required = true;
+      phoneHint.textContent = '名稱會顯示在排行榜。';
+      name.focus({ preventScroll: true });
+      return;
+    }
+    confirmedPhone = playerPhone;
+    renderPhonePreview();
+    renderLeaderboard(result.rankings);
+    const startGame = onPhoneConfirmed;
+    phoneDialog.close();
+    clearPhoneDraft();
+    startGame?.();
+  } catch (error) {
+    if (lookup === request) phoneHint.textContent = error.name === 'TimeoutError' ? '連線逾時，請重試。' : error.message;
+  } finally {
+    if (lookup === request) {
+      lookup = undefined;
+      phone.readOnly = name.readOnly = submit.disabled = false;
+    }
   }
 });
 
@@ -143,9 +184,9 @@ let animation;
 let animatedDistance;
 export function renderLeaderboard(rankings) {
   const [first, ...others] = rankings;
-  firstScore.textContent = formatScore(first.score);
-  firstPlayer.textContent = first.label;
-  firstPlayer.parentElement.classList.toggle('leaderboard-current', first.current);
+  firstScore.textContent = first ? formatScore(first.score) : '';
+  firstPlayer.textContent = first?.label ?? '尚無玩家';
+  firstPlayer.parentElement.classList.toggle('leaderboard-current', Boolean(first?.current));
   rows.replaceChildren(...others.map(({ rank, label, score, current }) => {
     const row = document.createElement('tr');
     if (rank === 2) row.classList.add('leaderboard-silver');

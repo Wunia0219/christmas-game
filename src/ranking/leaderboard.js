@@ -12,9 +12,9 @@ const samplePlayers = [
 const format = new Intl.NumberFormat('zh-TW');
 export const formatScore = (score) => format.format(score);
 
-export function rankPlayers(players) {
-  return [...samplePlayers, ...players.map(({ phone, score }) => ({
-    phone, score, label: `${phone.slice(0, 4)}-XXX-${phone.slice(-3)}`,
+export function rankPlayers(players, includeSamples = true) {
+  return [...(includeSamples ? samplePlayers : []), ...players.map(({ phone, score, name }) => ({
+    phone, score, label: name || `${phone.slice(0, 4)}-XXX-${phone.slice(-3)}`,
   }))]
     .sort((a, b) => b.score - a.score)
     .map((player, index) => ({ ...player, rank: index + 1 }));

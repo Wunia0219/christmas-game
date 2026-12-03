@@ -102,15 +102,20 @@
       <footer class="lobby-version" lang="en">ver 0.1.0</footer>
       <dialog class="lobby-phone-dialog" id="phone-dialog" aria-labelledby="phone-dialog-title">
         <form method="dialog" class="lobby-phone-form">
-          <h2 id="phone-dialog-title"><label for="player-phone">輸入手機號碼</label></h2>
-          <p id="phone-hint">請確認手機號碼是否填寫正確。</p>
+          <h2 id="phone-dialog-title">
+            <label id="phone-step-title" for="player-phone">輸入手機號碼</label>
+            <label id="name-step-title" for="player-name" hidden>輸入玩家名稱</label>
+          </h2>
+          <p id="phone-hint" role="status">請確認手機號碼是否填寫正確。</p>
           <span class="sr-only" id="phone-prefix-hint">開頭的 09 已填好。</span>
-          <div class="lobby-phone">
+          <div class="lobby-phone" id="phone-step">
             <span class="lobby-phone-prefix" aria-hidden="true">09</span>
             <input id="player-phone" type="tel" inputmode="numeric" enterkeyhint="done" autocomplete="off"
               maxlength="12" pattern="[0-9]{2}-[0-9]{3}-[0-9]{3}" placeholder="XX-XXX-XXX"
               aria-describedby="phone-prefix-hint phone-hint" autofocus />
           </div>
+          <input id="player-name" type="text" maxlength="24" autocomplete="off" enterkeyhint="done"
+            aria-describedby="phone-hint" hidden disabled />
           <div class="lobby-phone-actions">
             <button type="button" id="cancel-phone">取消</button>
             <button type="submit" class="lobby-phone-done">完成</button>

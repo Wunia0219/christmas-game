@@ -26,6 +26,7 @@ test('closed activity rejects player data access and invalidates unfinished roun
   assert.equal(play('register', { phone })[0], 403);
   assert.equal(play('start', { phone })[0], 403);
   const first = admin('open')[1].session;
+  assert.equal(play('register', { phone, name: '測試玩家' })[0], 200);
   const { id } = play('start', { phone })[1];
   assert.equal(admin('close')[1].confirm, true);
   assert.equal(status().session, first);
@@ -74,6 +75,7 @@ test('two browsers compete for one binding, rotation preserves it, release revok
   const a = devices[claims.findIndex((claim) => claim.code === 200)];
   const b = devices.find((candidate) => candidate !== a);
   assert.equal((await request('status', null, a)).data.authorized, true);
+  assert.equal((await request('register', { phone: '0900000001', name: '測試玩家' }, a)).code, 200);
   const { id } = (await request('start', { phone: '0900000001' }, a)).data;
   for (const [path, body] of [['rankings', null], ['start', { phone: '0900000002' }], ['settle', { id, score: 99 }]]) {
     assert.equal((await request(path, body, b)).code, 403);
@@ -100,6 +102,7 @@ test('waiting for players blocks new rounds, records each score once, and closes
   const { status, admin, play } = fixture();
   const phone = '0900000002';
   admin('open');
+  play('register', { phone, name: '測試玩家' });
   const first = play('start', { phone })[1];
   const second = play('start', { phone })[1];
   admin('finish');
@@ -111,7 +114,7 @@ test('waiting for players blocks new rounds, records each score once, and closes
   assert.equal(status().session, null);
   admin('open');
   const rows = play('rankings')[1];
-  assert.equal(rows.find((row) => row.label === '0900-XXX-002').score, 90);
+  assert.equal(rows.find((row) => row.label === '測試玩家').score, 90);
   assert.ok(!JSON.stringify(rows).includes(phone));
 });
 
@@ -120,6 +123,7 @@ test('leaving or losing the last game releases a pending close', () => {
   const { status, admin, play } = fixture(() => now);
   for (const leave of [true, false]) {
     admin('open');
+    play('register', { phone: '0900000003', name: '測試玩家' });
     const { id } = play('start', { phone: '0900000003' })[1];
     admin('finish');
     if (leave) play('leave', { id });
