@@ -1,0 +1,13 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /activity/control {
+      function isWorker() {
+        return request.auth != null && request.auth.uid == 'BtpiUeHH19b33YbhJY9WNMbsWiJ3';
+      }
+      allow get: if isWorker();
+      allow create, update: if isWorker() && request.resource.data.keys().hasOnly(['control'])
+        && request.resource.data.control is string && request.resource.data.control.size() < 4096;
+    }
+  }
+}

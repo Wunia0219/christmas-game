@@ -1,0 +1,41 @@
+// The Firebase Auth identity is restricted to one document by Firestore rules.
+let cachedLogin;
+async function login(env) {
+  if (cachedLogin && Date.now() < cachedLogin.until) return cachedLogin.token;
+  const url = 'https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=' + env.FIREBASE_API_KEY;
+  const response = await fetch(url, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: env.STORE_EMAIL, password: env.STORE_PASSWORD, returnSecureToken: true }),
+  });
+  if (!response.ok) throw Error('Store identity unavailable');
+  const data = await response.json();
+  cachedLogin = { token: data.idToken, until: Date.now() + (Number(data.expiresIn) - 120) * 1000 };
+  return cachedLogin.token;
+}
+
+export function firestore(env) {
+  const url = 'https://firestore.googleapis.com/v1/projects/' + env.FIREBASE_PROJECT_ID +
+    '/databases/(default)/documents/activity/control';
+  async function headers() { return { Authorization: 'Bearer ' + await login(env), 'Content-Type': 'application/json' }; }
+  return {
+    async read() {
+      const response = await fetch(url, { headers: await headers(), cache: 'no-store' });
+      if (response.status === 404) return { state: {}, version: null };
+      if (!response.ok) throw Error('Cannot read activity');
+      const doc = await response.json();
+      return { state: JSON.parse(doc.fields.control.stringValue), version: doc.updateTime };
+    },
+    async save(state, version) {
+      const condition = new URLSearchParams(version
+        ? { 'currentDocument.updateTime': version } : { 'currentDocument.exists': 'false' });
+      const response = await fetch(url + '?' + condition, {
+        method: 'PATCH', headers: await headers(),
+        body: JSON.stringify({ fields: { control: { stringValue: JSON.stringify(state) } } }),
+      });
+      if (response.ok) return true;
+      const error = await response.json();
+      if (['ALREADY_EXISTS','FAILED_PRECONDITION','ABORTED','NOT_FOUND'].includes(error.error?.status)) return false;
+      throw Error('Cannot save activity');
+    },
+  };
+}

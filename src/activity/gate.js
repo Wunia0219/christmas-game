@@ -63,6 +63,6 @@ async function checkActivity() {
   }
 }
 await checkActivity();
-setInterval(checkActivity, 1000);
+setInterval(() => { if (!document.hidden) void checkActivity(); }, 4000);
 window.addEventListener('pageshow', checkActivity);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) void checkActivity(); });

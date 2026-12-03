@@ -53,4 +53,12 @@
 
 ## Netlify 手動發布
 
-此專案的 GitHub `main` 用於保存開發進度，Netlify 正式站採手動部署。這一階段的活動 API 由本機 Node.js 程序提供，單獨上傳 `dist/` 只會顯示未開放畫面。正式發布前需接上正式活動 API。
+此專案的 GitHub `main` 用於保存開發進度，Netlify 正式站採手動部署。預設建置的靜態頁需要同源的活動 API。手動發布前，可設定 `CLOUD_API_ORIGIN` 為已驗收的 HTTPS Worker 網址再執行 `npm run build`，建置會產生 Netlify 的 API 代理與管理頁轉址。雲端開局與成績功能屬於下一階段，完整活動上線前需完成驗收。
+
+## 雲端活動控制
+
+測試站為 [玩家頁](https://ds-xmas-activity.nini900219.workers.dev/) 與 [管理頁](https://ds-xmas-activity.nini900219.workers.dev/admin/)。管理員用指定 Google 帳號登入，可更換六碼密碼、開關活動及解除綁定。公開頁面會在下次狀態更新時退出，所有玩家資料請求均檢查即時授權。此階段可驗證到進入大廳，未開放雲端開局、排行榜與結算。
+
+活動設定存於 `ds-xmas` 專案台灣區 Firestore 的 `activity/control`。更新時核對文件版本，確保同時啟用的兩個瀏覽器只有一個可成功。Worker 的 Firebase Auth 專用帳號由 `firestore.rules` 以 UID 限定為只可讀寫該文件。Worker Secrets 保存 `STORE_EMAIL`、`STORE_PASSWORD` 和簽章用的 `ACTIVITY_SECRET`。重新部署時沿用這些值，更換簽章金鑰會使既有密碼和裝置憑證失效。
+
+依序執行 `npm test` 和 `npx wrangler deploy --dry-run` 可驗證測試與建置。手動執行 `npx wrangler deploy` 會更新獨立的 Cloudflare 測試站。Firebase 規則可在該專案的 Firestore「規則」頁發布。

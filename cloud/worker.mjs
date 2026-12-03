@@ -1,0 +1,85 @@
+import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import { createRemoteJWKSet, jwtVerify } from 'jose';
+import { createActivity } from '../scripts/activity.mjs';
+import { firestore } from './firestore.mjs';
+
+const googleKeys = createRemoteJWKSet(new URL('https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com'));
+const cookieName = '__Host-ds_xmas_device';
+const controlRoutes = new Set(['/api/status', '/api/admin', '/api/unlock']);
+
+async function isAdmin(request, env) {
+  const bearer = request.headers.get('Authorization')?.match(/^Bearer (\S+)$/);
+  if (!bearer) return false;
+  try {
+    const { payload } = await jwtVerify(bearer[1], googleKeys, { algorithms: ['RS256'],
+      issuer: 'https://securetoken.google.com/' + env.FIREBASE_PROJECT_ID, audience: env.FIREBASE_PROJECT_ID,
+      requiredClaims: ['exp', 'iat', 'sub'] });
+    return payload.email_verified === true && payload.email === env.ADMIN_EMAIL &&
+      payload.firebase?.sign_in_provider === 'google.com';
+  } catch { return false; }
+}
+
+export async function activityResponse(request, env, store = firestore(env), verifyAdmin = isAdmin) {
+  const url = new URL(request.url);
+  const path = url.pathname;
+  const method = request.method;
+  const headers = new Headers({ 'Cache-Control': 'private, no-store', 'Vary': 'Cookie, Authorization' });
+  const reply = (code, data) => Response.json(data, { status: code, headers });
+  if (path === '/api/admin' && !await verifyAdmin(request, env)) return reply(403, { error: '限活動管理員登入。' });
+  if (method === 'POST' && ![url.origin, env.PLAYER_ORIGIN].includes(request.headers.get('Origin'))) {
+    return reply(403, { error: '來源不符。' });
+  }
+  if (!['GET', 'POST'].includes(method)) return reply(405, { error: '不支援的操作' });
+  let data = {};
+  if (method === 'POST') {
+    try {
+      const body = await request.text();
+      if (body.length > 2048) return reply(413, { error: '請求過大' });
+      data = JSON.parse(body);
+      if (!data || typeof data !== 'object' || Array.isArray(data)) throw Error();
+    } catch { return reply(400, { error: '無效的請求' }); }
+  }
+  if (!env.ACTIVITY_SECRET) throw Error('Missing activity secret');
+  const mac = (purpose, value) => createHmac('sha256', env.ACTIVITY_SECRET).update(purpose + ':' + value).digest();
+  const cookie = (request.headers.get('Cookie') || '').split(';').map(s => s.trim()).find(s => s.startsWith(cookieName + '='));
+  const match = cookie?.slice(cookieName.length + 1).match(/^([0-9a-f]{32})\.([0-9a-f]{64})$/);
+  let device = match && timingSafeEqual(mac('cookie', match[1]), Buffer.from(match[2], 'hex')) ? match[1] : null;
+  if (!device && path === '/api/status' && method === 'GET') {
+    device = randomBytes(16).toString('hex');
+    headers.set('Set-Cookie', cookieName + '=' + device + '.' + mac('cookie', device).toString('hex') +
+      '; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=2592000');
+  }
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const { state, version } = await store.read();
+    const activity = createActivity(Date.now, state, value => mac('password', value));
+    const expected = request.headers.get('X-Activity-Session') ?? data.session;
+    if (!controlRoutes.has(path)) {
+      const status = activity.handle('/api/status', 'GET', {}, null, device)[1];
+      if (!status.authorized || expected !== status.session) return reply(403, { error: '此裝置尚未取得活動授權。' });
+      return reply(503, { error: '雲端成績服務尚未開放。' });
+    }
+    const before = JSON.stringify(activity.snapshotControl());
+    let throttle = state.throttle ?? null;
+    const now = Date.now();
+    const checkingCode = path === '/api/unlock' && method === 'POST' && device && state.session &&
+      expected === state.session && !state.binding;
+    if (checkingCode && throttle?.until > now && throttle.errors >= 5) return reply(429, { error: '嘗試次數過多，請稍後再試。' });
+    const [code, result] = activity.handle(path, method, data, expected, device);
+    if (checkingCode && code === 403) {
+      if (!throttle || throttle.until <= now) throttle = { errors: 0, until: now + 60000 };
+      throttle = { ...throttle, errors: throttle.errors + 1 };
+    }
+    if (code === 200 && (checkingCode || (path === '/api/admin' && data.action === 'password'))) throttle = null;
+    const next = activity.snapshotControl();
+    if (before === JSON.stringify(next) && throttle === (state.throttle ?? null)) return reply(code, result);
+    if (await store.save({ ...next, throttle }, version)) return reply(code, result);
+  }
+  return reply(409, { error: '活動剛剛有變動，請重試。' });
+}
+
+export default {
+  async fetch(request, env) {
+    try { return await activityResponse(request, env); }
+    catch { return Response.json({ error: '活動服務暫時無法連線。' }, { status: 503, headers: { 'Cache-Control': 'no-store' } }); }
+  },
+};

@@ -1,10 +1,11 @@
-import { copyFile, mkdir, readdir, readFile, unlink } from 'node:fs/promises';
+import { copyFile, mkdir, readdir, readFile, unlink, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { extname } from 'node:path';
 import { createActivity, serveApi } from './activity.mjs';
 
 const root = new URL('../', import.meta.url);
-const dist = new URL('dist/', root);
+const [mode, portArgument] = process.argv.slice(2);
+const dist = new URL(mode === 'cloud' ? '.cloud-site/' : 'dist/', root);
 const files = new Map([
   ['index.html', 'index.html'],
   ['game.html', 'index.html'],
@@ -43,8 +44,12 @@ for (const directory of ['src/', 'assets/']) {
   }
 }
 
-const [mode, portArgument] = process.argv.slice(2);
-if (mode === 'build') {
+if (mode === 'build' || mode === 'cloud') {
+  if (mode === 'cloud') {
+    files.set('admin/index.html', 'scripts/admin.html');
+    files.set('admin.js', 'scripts/admin.js');
+    files.set('admin-login.js', 'cloud/admin-login.js');
+  }
   for (const [file, source] of files) {
     const destination = new URL(file, dist);
     await mkdir(new URL('.', destination), { recursive: true });
@@ -56,7 +61,17 @@ if (mode === 'build') {
       if (!files.has(path) && Object.hasOwn(types, extname(path))) await unlink(new URL(path, dist));
     }
   }
-  console.log('Built dist/');
+  if (mode === 'build') {
+    const redirects = new URL('_redirects', dist);
+    if (process.env.CLOUD_API_ORIGIN) {
+      const origin = new URL(process.env.CLOUD_API_ORIGIN);
+      if (origin.protocol !== 'https:' || origin.href !== origin.origin + '/') throw Error('Invalid CLOUD_API_ORIGIN');
+      await writeFile(redirects, '/api/* ' + origin.origin + '/api/:splat 200!\n/admin ' + origin.origin + '/admin/ 302\n');
+    } else {
+      await unlink(redirects).catch(error => { if (error.code !== 'ENOENT') throw error; });
+    }
+  }
+  console.log('Built', dist.pathname);
 } else if (mode === 'dev' || mode === 'preview') {
   const port = Number(portArgument ?? 4276);
   const activity = createActivity();

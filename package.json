@@ -12,6 +12,10 @@
   "dependencies": {
     "@fontsource/archivo-black": "^5.2.8",
     "@fontsource/space-mono": "^5.2.10",
+    "jose": "^6.2.19",
     "pixi.js": "^8.23.0"
+  },
+  "devDependencies": {
+    "wrangler": "^4.170.0"
   }
 }

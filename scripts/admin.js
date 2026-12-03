@@ -9,6 +9,10 @@ let state;
 let busy = false;
 let reading = false;
 let revision = 0;
+const cloudLogin = location.pathname.startsWith('/admin/') ? await import('/admin-login.js') : null;
+async function adminHeaders() {
+  return cloudLogin ? { Authorization: 'Bearer ' + await cloudLogin.token() } : {};
+}
 function display(next) {
   if (state?.session !== next.session && dialog.open) dialog.close();
   if (state?.bindingId !== next.bindingId && releaseDialog.open) releaseDialog.close();
@@ -34,13 +38,13 @@ async function refresh() {
   reading = true;
   const before = revision;
   try {
-    const response = await fetch('/api/admin', { cache: 'no-store', signal: AbortSignal.timeout(4000) });
+    const response = await fetch('/api/admin', { headers: await adminHeaders(), cache: 'no-store', signal: AbortSignal.timeout(8000) });
     if (!response.ok) throw Error();
     const next = await response.json();
     if (before === revision) display(next);
   } catch {
     if (before === revision) {
-      document.querySelector('#state').textContent = '管理服務連線中斷';
+      document.querySelector('#state').textContent = cloudLogin && !cloudLogin.signedIn() ? '請用管理員 Google 帳號登入' : '無法讀取管理狀態';
       toggle.disabled = generate.disabled = release.disabled = true;
     }
   } finally { reading = false; }
@@ -52,7 +56,7 @@ async function change(action) {
   error.textContent = '';
   try {
     const response = await fetch('/api/admin', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      method: 'POST', headers: { 'Content-Type': 'application/json', ...await adminHeaders() },
       body: JSON.stringify({ action, session: state.session, bindingId: state.bindingId }), signal: AbortSignal.timeout(5000),
     });
     const next = await response.json();
@@ -72,4 +76,5 @@ document.querySelector('#release-ok').onclick = () => { releaseDialog.close(); v
 for (const button of dialog.querySelectorAll('[data-action]')) button.onclick = () => change(button.dataset.action);
 document.querySelector('#cancel').onclick = () => dialog.close();
 await refresh();
-setInterval(refresh, 1000);
+setInterval(() => { if (!document.hidden) void refresh(); }, 5000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) void refresh(); });

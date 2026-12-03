@@ -2,15 +2,15 @@ import { createHash, createHmac, randomBytes, randomInt, randomUUID, timingSafeE
 import { isPlayerPhone, rankPlayers } from '../src/ranking/leaderboard.js';
 
 // 開發用資料只存在本機伺服器記憶體。每次開放的場次都有獨立識別碼。
-export function createActivity(now = Date.now) {
+export function createActivity(now = Date.now, control = {}, hashPassword = (value) => createHash('sha256').update(value).digest()) {
   const players = new Map();
   const runs = new Map();
-  let session = null;
-  let closing = false;
+  let session = control.session ?? null;
+  let closing = control.closing ?? false;
   let plays = 327;
-  let passwordHash = null;
-  let passwordVersion = 0;
-  let binding = null;
+  let passwordHash = control.passwordHash ? Buffer.from(control.passwordHash, 'hex') : null;
+  let passwordVersion = control.passwordVersion ?? 0;
+  let binding = control.binding ?? null;
 
   function close() {
     session = null;
@@ -49,7 +49,7 @@ export function createActivity(now = Date.now) {
         let password, nextHash;
         do {
           password = randomInt(1_000_000).toString().padStart(6, '0');
-          nextHash = createHash('sha256').update(password).digest();
+          nextHash = hashPassword(password);
         } while (passwordHash && timingSafeEqual(nextHash, passwordHash));
         passwordHash = nextHash;
         passwordVersion++;
@@ -76,7 +76,7 @@ export function createActivity(now = Date.now) {
       if (!device) return [403, { error: '請允許此網站使用 Cookie 後重新整理。' }];
       if (binding || closing) return [409, { error: '目前無法綁定新裝置。' }];
       const entered = typeof data.password === 'string' ? data.password.trim() : '';
-      if (!passwordHash || !timingSafeEqual(createHash('sha256').update(entered).digest(), passwordHash)) {
+      if (!passwordHash || !timingSafeEqual(hashPassword(entered), passwordHash)) {
         return [403, { error: '活動密碼錯誤，請重新輸入。' }];
       }
       binding = { id: randomUUID(), device };
@@ -119,12 +119,16 @@ export function createActivity(now = Date.now) {
     } else return [404, { error: '找不到此功能' }];
     return [200, {}];
   }
-  return { handle };
+  function snapshotControl() {
+    return { session, closing, passwordHash: passwordHash?.toString('hex') ?? null, passwordVersion, binding };
+  }
+  return { handle, snapshotControl };
 }
 
 // 簽章讓伺服器能辨識自己核發的瀏覽器憑證，不必保存每個訪客的狀態。
-const cookieKey = randomBytes(32);
+let cookieKey;
 function browserDevice(request, response, issue) {
+  cookieKey ??= randomBytes(32);
   const name = 'ds_xmas_device_' + request.socket.localPort;
   const cookie = (request.headers.cookie || '').split(';').map((part) => part.trim())
     .find((part) => part.startsWith(name + '='))?.slice(name.length + 1);
