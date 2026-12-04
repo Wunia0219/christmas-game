@@ -147,16 +147,25 @@
   gap: min(2.6cqh, 2cqw);
   pointer-events: none;
 }
+.score-display {
+  position: relative;
+  width: min(79cqh, 57cqw);
+  height: min(23.75cqh, 17.1cqw);
+}
 .score-number {
   display: grid;
   place-items: center;
-  width: min(79cqh, 57cqw);
-  height: min(23.75cqh, 17.1cqw);
+  height: 100%;
   opacity: .3;
 }
-[data-phase='level-clear'] .score-number {
-  opacity: .92;
-  filter: drop-shadow(0 2px 0 #513629) drop-shadow(0 0 10px #ffb7636b);
+.score-bonus {
+  position: absolute;
+  inset-inline-end: 0;
+  inset-block-end: 88%;
+  color: #dfc58e;
+  font: 400 clamp(.875rem, min(4cqh, 4cqw), 1.5rem)/1 'Cubic 11', 'Microsoft JhengHei', sans-serif;
+  text-shadow: 0 1px #162520;
+  white-space: nowrap;
 }
 .hearts {
   --empty-heart: #a08c75;
@@ -227,39 +236,19 @@
 }
 
 .overlay { position: absolute; inset: 0; display: grid; place-items: center; padding: 8px; background: #081813d9; text-align: center; pointer-events: none; }
-.serve-hint, .level-clear-feedback {
+.serve-hint {
   position: absolute;
   inset-inline: 0;
   margin: 0 auto;
   width: max-content;
   text-align: center;
   pointer-events: none;
-}
-.serve-hint {
   bottom: clamp(32px, 15cqh, 110px);
   padding: .35em 1em;
   color: #e5dcc3;
   background: radial-gradient(ellipse, #0a211fe8 34%, #0a211f00 76%);
   font: 400 clamp(.875rem, 3.2cqw, 1.125rem)/1.35 'Cubic 11', 'Microsoft JhengHei', sans-serif;
   text-shadow: 0 1px 3px #0a211f, 0 2px #0a211f;
-}
-.level-clear-feedback {
-  bottom: calc(50% + min(17cqh, 13cqw));
-  display: grid;
-  justify-items: center;
-  gap: clamp(3px, 1cqh, 8px);
-  padding: 0 14px;
-  color: var(--field-gold);
-  font: 400 clamp(.875rem, 3cqw, 1.125rem)/1.15 'Cubic 11', 'Microsoft JhengHei', sans-serif;
-  text-shadow: 0 2px #513629, 0 1px 8px #0a211f;
-}
-.level-clear-feedback p { margin: 0; }
-.level-clear-feedback canvas {
-  display: block;
-  width: auto;
-  height: clamp(16px, min(5cqh, 6cqw), 36px);
-  image-rendering: pixelated;
-  filter: drop-shadow(0 2px #61363b);
 }
 .overlay-content { display: grid; justify-items: center; gap: clamp(4px, 1cqw, 12px); }
 .overlay h2 {

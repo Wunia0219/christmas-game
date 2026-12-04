@@ -3,6 +3,7 @@ import test from 'node:test';
 import { BALL_RADIUS, BARRIER, BRICK, BUFFS, BUFF_DURATION, CANNON, DROP_RADIUS, GUARD, HEIGHT, LAUNCH_COUNTDOWN_SECONDS, LIVES, PADDLE, ROUND_SECONDS, SHRINK_DURATION, TIME_BONUS_RATE, TNT, WIDTH } from '../src/game/constants.js';
 import { Game } from '../src/game/game.js';
 import { LEVEL_NAMES, LEVELS } from '../src/game/levels.js';
+import { makeScoreAwards, scoreAwardAt } from '../src/game/score-awards.js';
 
 const levelBrickCounts = [54, 63, 71];
 const levelClearBonuses = [1000, 1500, 2000];
@@ -862,6 +863,26 @@ test('a final TNT blast keeps both clear bonuses out of the brick popup', () => 
     assert.equal(game.timeBonus, startLevel === 1 ? 12 * TIME_BONUS_RATE : 0);
     const finalScore = scoreBeforeBlast + 60 + 2000 + game.timeBonus;
     assert.equal(game.score, finalScore);
+    const awards = makeScoreAwards(game, false);
+    const [levelAward, timeAward] = awards.awards;
+    assert.deepEqual(scoreAwardAt(awards, 0), { score: scoreBeforeBlast + 60 });
+    assert.equal(scoreAwardAt(awards, levelAward.startsAt).score, scoreBeforeBlast + 60);
+    assert.equal(scoreAwardAt(awards, levelAward.endsAt).score, scoreBeforeBlast + 2060);
+    if (startLevel === 1) {
+      assert.equal(timeAward.points, 240);
+      assert(timeAward.startsAt > levelAward.hidesAt);
+      assert.equal(scoreAwardAt(awards, timeAward.startsAt).score, scoreBeforeBlast + 2060);
+      assert.equal(scoreAwardAt(awards, timeAward.endsAt).score, finalScore);
+    } else assert.equal(timeAward, undefined);
+    for (const award of awards.awards) {
+      const held = scoreAwardAt(awards, award.endsAt + 0.49);
+      assert.equal(held.score, award.from + award.points);
+      assert.equal(held.opacity, 1);
+      const fading = scoreAwardAt(awards, award.endsAt + 0.51);
+      assert.equal(fading.score, held.score);
+      assert(fading.opacity > 0 && fading.opacity < 1);
+    }
+    assert.deepEqual(scoreAwardAt(awards, awards.duration), { score: finalScore });
     assert.deepEqual(blastScores, [{
       x: tnt.x + tnt.width / 2,
       y: tnt.y + tnt.height / 2,

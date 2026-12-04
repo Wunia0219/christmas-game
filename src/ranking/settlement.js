@@ -1,4 +1,4 @@
-import { END_MESSAGES, TIME_BONUS_RATE } from '../game/constants.js';
+import { END_MESSAGES } from '../game/constants.js';
 import { reducedMotion } from '../shared/motion.js';
 import { formatScore, rankSortedPlayers } from './leaderboard.js';
 import { playScoreChime } from '../shared/music.js';
@@ -131,7 +131,7 @@ function standingsForAnimation({ previous, current, rankings }) {
 }
 
 function drawSettlementBoard(ctx, result, standings, phase, elapsed, reduced) {
-  const { previous, current, score, timeBonus } = result;
+  const { previous, current, score } = result;
   const { from, to, rows, direction, cardOffset, tied } = standings;
   const positionChange = from - to;
   const rankChange = previous.rank - current.rank;
@@ -150,27 +150,20 @@ function drawSettlementBoard(ctx, result, standings, phase, elapsed, reduced) {
   text(ctx, '排行榜', 81, 44, 29, cream, 'left');
   text(ctx, END_MESSAGES[phase], 518, 44, 15, '#d1c7b6', 'right');
 
-  const inset = ctx.createRadialGradient(280, 107, 6, 280, 107, 234);
+  const inset = ctx.createRadialGradient(280, 112, 6, 280, 112, 234);
   inset.addColorStop(0, '#35291f');
   inset.addColorStop(1, '#1c191b');
-  box(ctx, 40, 70, 480, 86, 3, inset, '#76593f');
+  box(ctx, 40, 70, 480, 84, 3, inset, '#76593f');
   const scorePosted = score > 0 && t >= scoreLands;
   let scoreLabel = '本局得分';
   if (scorePosted) scoreLabel = '本局分數已加入累計';
   else if (score && t >= transferStarts) scoreLabel = '正在累計分數…';
-  text(ctx, scoreLabel, 280, 90, 15, '#f6ce80');
+  text(ctx, scoreLabel, 280, 92, 15, '#f6ce80');
   const shownPoints = scorePosted ? score : remaining;
   const earned = shownPoints ? '+' + formatScore(shownPoints) : '0';
-  const scoreY = timeBonus === undefined ? 124 : 115;
-  const scoreSize = timeBonus === undefined ? 37 : 31;
   ctx.globalAlpha = entrance * (scorePosted ? smooth(progress(t, scoreLands, 180)) : smooth(progress(t, 240, 210)));
-  text(ctx, earned, 280, scoreY + 2, scoreSize, '#774422');
-  text(ctx, earned, 280, scoreY, scoreSize, gold);
-  if (timeBonus !== undefined) {
-    ctx.globalAlpha = entrance;
-    const seconds = timeBonus / TIME_BONUS_RATE;
-    text(ctx, `剩餘 ${seconds} 秒 × ${TIME_BONUS_RATE} 分　=　+${formatScore(timeBonus)} 分`, 280, 142, 14, cream);
-  }
+  text(ctx, earned, 280, 126, 37, '#774422');
+  text(ctx, earned, 280, 124, 37, gold);
 
   ctx.globalAlpha = entrance;
   ctx.fillStyle = '#22242b';
@@ -229,9 +222,8 @@ export async function showSettlement(result, phase, signal, onReturnSoon) {
   const standings = standingsForAnimation(result);
   panel.hidden = false;
   panel.focus({ preventScroll: true });
-  const bonus = result.timeBonus === undefined ? '' : `含剩餘 ${result.timeBonus / TIME_BONUS_RATE} 秒的 ${formatScore(result.timeBonus)} 分獎勵。`;
   announcement.textContent = END_MESSAGES[phase] + '。本局得到 ' + formatScore(result.score) +
-    ' 分。' + bonus + '累計 ' + formatScore(result.current.score) + ' 分，目前' +
+    ' 分。累計 ' + formatScore(result.current.score) + ' 分，目前' +
     (standings.tied ? '並列' : '') + '第 ' + result.current.rank + ' 名。';
   const ctx = canvas.getContext('2d');
   const start = performance.now();

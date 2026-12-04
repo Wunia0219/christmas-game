@@ -1,11 +1,11 @@
 import { reducedMotion } from '../shared/motion.js';
-import { playScoreChime } from '../shared/music.js';
 import { Application, Container, Graphics } from 'pixi.js';
 import { BALL_RADIUS, BARRIER, CANNON, END_MESSAGES, GUARD, HEIGHT, PADDLE, TIME_BONUS_RATE, TNT, WIDTH } from './constants.js';
 import { Game } from './game.js';
 import { playLaunchSound, playSound } from './sound.js';
 import { assist, bonusBallColor, brickColor, drawBall, drawBrick, drawDrop, drawGiftSparkles, drawHardCrack, drawPaddleImpact, drawRail, drawShot, drawSpark, loadGameTextures, makeCannon, makePaddle } from './art.js';
 import { drawScore } from './score-art.js';
+import { makeScoreAwards, scoreAwardAt } from './score-awards.js';
 
 const byId = (id) => document.getElementById(id);
 const gameView = byId('game-view');
@@ -14,13 +14,12 @@ const frame = field.closest('.game-frame');
 const score = byId('score');
 const scoreValue = byId('score-value');
 const scorePixels = byId('score-pixels');
+const scoreBonus = byId('score-bonus');
 const clockValue = byId('time-value');
 const clockPixels = byId('time-pixels');
 const launchCountdown = byId('launch-countdown');
 const countdownPixels = byId('countdown-pixels');
 const serveHint = byId('serve-hint');
-const levelClearFeedback = byId('level-clear-feedback');
-const levelBonus = byId('level-bonus');
 const scorePopups = byId('score-popups');
 const lives = byId('lives');
 const lifeLossFlash = byId('life-loss-flash');
@@ -35,11 +34,6 @@ const hardFlashDuration = 0.14;
 const ballFlashDuration = 0.26;
 const paddleImpactDuration = 0.11;
 const multiballScoreLift = 34;
-const transferStarts = 0.24;
-const transferEnds = 1.44;
-const levelClearDuration = 1.8;
-const reducedClearDuration = 0.65;
-const confettiColors = [0xffcb70, 0xfff2cf, 0xf5786d, 0x88d4bb, 0xb5e7ff];
 const buffMessages = { wide: '球拍變長了！', guards: '底線有護盾了！', cannons: '雙側砲台啟動！' };
 const number = (value, digits) => String(value).padStart(digits, '0');
 
@@ -86,21 +80,6 @@ function burstShield(sparks, brick) {
   }
 }
 
-function drawClearConfetti(graphics, { width, height }, elapsed) {
-  for (let index = 0; index < 32; index += 1) {
-    const age = elapsed - (index < 22 ? 0 : transferEnds - 0.08) - (index % 5) * 0.025;
-    if (age < 0 || age >= 0.95) continue;
-    const side = index % 2 ? 1 : -1;
-    const spread = (index * 7 % 17) / 16;
-    const x = width * (0.5 + side * (0.25 + age * (0.05 + spread * 0.19)));
-    const y = height * (0.49 - age * (0.58 + spread * 0.47) + age * age * 0.93);
-    const color = confettiColors[index % confettiColors.length];
-    const alpha = Math.min(1, (0.95 - age) * 3);
-    if (index % 4 === 0) drawSpark(graphics, x, y, 4 + index % 3, color, alpha);
-    else graphics.rect(x, y, 3 + index % 3, 2 + Math.abs(Math.cos(age * 16 + index)) * 5).fill({ color, alpha });
-  }
-}
-
 export async function initGame({ onRunStart, onRunEnd }) {
   const app = new Application();
   await app.init({
@@ -141,6 +120,9 @@ export async function initGame({ onRunStart, onRunEnd }) {
   let heartPulse;
   let phaseStartedAt = -Infinity;
   let clearElapsed = 0;
+  let clearAwards;
+  let displayedAward;
+  let finishPresentation;
   let reportedRunEnd = false;
   const game = new Game((event, payload, spawnedBalls) => {
     if (event === 'launch') {
@@ -264,9 +246,8 @@ export async function initGame({ onRunStart, onRunEnd }) {
   }
 
   function syncHud() {
-    const showTimeBonus = game.phase === 'won' && game.startLevel === 1;
-    const bonusSeconds = game.timeBonus / TIME_BONUS_RATE;
-    const secondsLeft = showTimeBonus ? bonusSeconds : Math.ceil(game.timeLeft);
+    const wonFullRun = game.phase === 'won' && game.startLevel === 1;
+    const secondsLeft = wonFullRun ? game.timeBonus / TIME_BONUS_RATE : Math.ceil(game.timeLeft);
     if (displayedTime !== secondsLeft) {
       displayedTime = secondsLeft;
       const display = `${Math.floor(secondsLeft / 60)}:${number(secondsLeft % 60, 2)}`;
@@ -288,22 +269,33 @@ export async function initGame({ onRunStart, onRunEnd }) {
       scorePopups.replaceChildren();
       displayedBricks = game.bricks;
       clearElapsed = 0;
+      clearAwards = undefined;
       levelChanged = true;
     }
 
-    const clearing = game.phase === 'level-clear';
+    const clearing = game.phase === 'level-clear' || game.phase === 'won';
     const reduced = reducedMotion.matches;
-    const transfer = Math.max(0, Math.min(1, (clearElapsed - transferStarts) / (transferEnds - transferStarts)));
-    const shownScore = clearing && !reduced ? game.score - game.levelBonus + Math.floor(game.levelBonus * transfer) : game.score;
+    if (clearing) clearAwards ??= makeScoreAwards(game, reduced);
+    const { score: shownScore, award, opacity } = clearAwards ? scoreAwardAt(clearAwards, clearElapsed) : game;
     if (displayedScore !== shownScore) {
       const display = number(shownScore, 5);
       scoreValue.textContent = display;
-      drawScore(scorePixels, display, clearing ? { color: '#ffdc96', outline: '#3d2c22' } : undefined);
+      drawScore(scorePixels, display);
       if (!clearing && shownScore > displayedScore && !reduced) pulseScore();
       displayedScore = shownScore;
-    } else if (levelChanged) {
-      drawScore(scorePixels, number(shownScore, 5));
     }
+    if (award !== displayedAward) {
+      displayedAward = award;
+      scoreBonus.hidden = !award;
+      scoreBonus.style.removeProperty('opacity');
+      if (award) {
+        const points = `+${award.points.toLocaleString('zh-TW')}`;
+        const label = award.kind === 'time' ? '剩餘時間' : '通關分數';
+        scoreBonus.textContent = `${label} ${points}`;
+        announcement.textContent = `${label} ${points} 分。`;
+      }
+    }
+    if (award && opacity < 1) scoreBonus.style.opacity = opacity;
 
     if (displayedLives !== game.lives) {
       lives.setAttribute('aria-label', `剩下 ${game.lives} 條命`);
@@ -315,7 +307,8 @@ export async function initGame({ onRunStart, onRunEnd }) {
     const settling = Object.hasOwn(END_MESSAGES, game.phase);
     if (settling && !reportedRunEnd) {
       reportedRunEnd = true;
-      onRunEnd({ phase: game.phase, score: game.score, timeBonus: showTimeBonus ? game.timeBonus : undefined });
+      const presentationReady = clearing ? new Promise((resolve) => { finishPresentation = resolve; }) : undefined;
+      onRunEnd({ phase: game.phase, score: game.score, presentationReady });
     }
     const phase = lifeLoss ? 'life-loss' : game.phase;
     const launchNumber = phase === 'countdown' ? Math.ceil(game.launchIn) : 0;
@@ -331,17 +324,15 @@ export async function initGame({ onRunStart, onRunEnd }) {
     frame.dataset.phase = phase;
     if (phase === 'serve') announcement.textContent = `剩下 ${game.lives} 條命。輕點球場或按上方向鍵發球。`;
     else if (clearing) {
-      const bonus = `+${game.levelBonus.toLocaleString('zh-TW')}`;
-      drawScore(levelBonus, bonus, { color: '#ffdc96', outline: '#352223' });
-      announcement.textContent = `通關獎分 ${bonus} 分。即將進入下一關。`;
+      announcement.textContent = END_MESSAGES[phase] ?? '本關通過。';
       scorePulse?.cancel();
+      scorePopups.replaceChildren();
       pointerX = undefined;
       gesture = undefined;
     } else if (settling) announcement.textContent = END_MESSAGES[game.phase];
     else if (phaseMessages[phase]) announcement.textContent = phaseMessages[phase];
     launchCountdown.hidden = phase !== 'countdown';
     serveHint.hidden = phase !== 'serve';
-    levelClearFeedback.hidden = !clearing;
   }
 
   function primaryAction() {
@@ -432,7 +423,6 @@ export async function initGame({ onRunStart, onRunEnd }) {
   function renderBrickEffects(seconds) {
     const reduced = reducedMotion.matches;
     particles.clear();
-    if (!reduced && game.phase === 'level-clear') drawClearConfetti(particles, game, clearElapsed);
 
     for (const blast of blasts) {
       blast.life -= seconds;
@@ -508,17 +498,18 @@ export async function initGame({ onRunStart, onRunEnd }) {
       else ballFlashes.set(ball, life - seconds);
     }
     const visibleSeconds = document.hidden ? 0 : Math.min(ticker.deltaMS / 1000, elapsedSeconds);
-    if (game.phase === 'level-clear') {
-      const previous = clearElapsed;
-      clearElapsed += visibleSeconds;
-      const reduced = reducedMotion.matches;
-      if (!reduced && previous < transferEnds && clearElapsed >= transferEnds) {
-        pulseScore();
-        playScoreChime();
-      }
-      if (clearElapsed >= (reduced ? reducedClearDuration : levelClearDuration)) {
-        game.action();
-        phaseStartedAt = performance.now();
+    if (clearAwards) {
+      // 在每種獎分出現時先畫出起始分數。
+      const nextAward = clearAwards.awards.find(({ startsAt }) => startsAt > clearElapsed);
+      clearElapsed = Math.min(clearElapsed + visibleSeconds, nextAward?.startsAt ?? clearAwards.duration);
+      if (clearElapsed >= clearAwards.duration) {
+        if (game.phase === 'level-clear') {
+          game.action();
+          phaseStartedAt = performance.now();
+        } else {
+          finishPresentation?.();
+          finishPresentation = undefined;
+        }
       }
     } else {
       game.update(seconds, { direction, pointerX, elapsedSeconds: game.phase === 'countdown' ? visibleSeconds : elapsedSeconds });
@@ -634,6 +625,8 @@ export async function initGame({ onRunStart, onRunEnd }) {
   return {
     setActive(active) {
       clearMovement();
+      finishPresentation?.();
+      finishPresentation = undefined;
       if (!active) {
         app.stop();
         return;

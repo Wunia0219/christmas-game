@@ -153,10 +153,13 @@
         <div class="field-stage">
           <div id="field" class="field" tabindex="0" aria-label="遊戲畫面" aria-describedby="controls">
             <div class="arcade-hud" role="group" aria-label="本局資訊">
-              <output class="score-number" id="score" aria-live="off" aria-label="本局分數">
-                <span class="sr-only" id="score-value">00000</span>
-                <canvas id="score-pixels" width="33" height="7" aria-hidden="true"></canvas>
-              </output>
+              <div class="score-display">
+                <output class="score-number" id="score" aria-live="off" aria-label="本局分數">
+                  <span class="sr-only" id="score-value">00000</span>
+                  <canvas id="score-pixels" width="33" height="7" aria-hidden="true"></canvas>
+                </output>
+                <span class="score-bonus" id="score-bonus" aria-hidden="true" hidden></span>
+              </div>
               <div class="hearts" id="lives" role="img" aria-label="剩下 3 條命">
                 <i class="heart" aria-hidden="true"></i><i class="heart" aria-hidden="true"></i><i class="heart" aria-hidden="true"></i>
               </div>
@@ -168,10 +171,6 @@
               <canvas id="countdown-pixels" width="7" height="9"></canvas>
             </div>
             <p class="serve-hint" id="serve-hint" aria-hidden="true" hidden>輕點球場發球</p>
-            <div class="level-clear-feedback" id="level-clear-feedback" aria-hidden="true" hidden>
-              <p>通關獎分</p>
-              <canvas id="level-bonus" width="33" height="7"></canvas>
-            </div>
             <div class="overlay" id="overlay">
               <div class="overlay-content">
                 <h2 id="message"></h2>
