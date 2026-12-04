@@ -335,7 +335,7 @@ test('the round clock pauses after a miss and during the next level launch count
   assert.deepEqual(launches, [true, false, false, false, true]);
 });
 
-test('the paddle brakes toward a pointer target before and after serving', () => {
+test('the paddle accelerates and brakes toward a pointer target before and after serving', () => {
   const distances = [];
   for (const phase of ['ready', 'countdown', 'serve', 'playing']) {
     const game = new Game(() => {});
@@ -355,16 +355,40 @@ test('the paddle brakes toward a pointer target before and after serving', () =>
 
     const target = nearbyTarget + 120;
     game.update(0.01, { pointerX: target });
-    const fullSpeedTravel = game.paddleX - nearbyTarget;
-    game.update(0.12, { pointerX: target });
+    const firstTravel = game.paddleX - nearbyTarget;
+    game.update(0.055, { pointerX: target });
+    const atTopSpeed = game.paddleX;
+    game.update(0.01, { pointerX: target });
+    const fullSpeedTravel = game.paddleX - atTopSpeed;
+    assert(fullSpeedTravel > firstTravel);
+    game.update(0.08, { pointerX: target });
     const beforeBrakingStep = game.paddleX;
     game.update(0.01, { pointerX: target });
     assert(game.paddleX > beforeBrakingStep && game.paddleX < target);
     assert(game.paddleX - beforeBrakingStep < fullSpeedTravel);
     game.update(0.10, { pointerX: target });
     assert.equal(game.paddleX, target);
+    assert.equal(game.paddleVelocity, 0);
   }
   assert(distances.every((distance) => Math.abs(distance - distances[0]) < 1e-9));
+});
+
+test('releasing a moving pointer coasts briefly, then stops the paddle and staged ball', () => {
+  const game = new Game(() => {});
+  game.loadLevel('serve');
+  game.update(0.08, { pointerX: WIDTH });
+  const atRelease = game.paddleX;
+  const releaseSpeed = game.paddleVelocity;
+  game.update(0.02);
+  assert(game.paddleX > atRelease);
+  assert(game.paddleVelocity > 0 && game.paddleVelocity < releaseSpeed);
+  game.update(0.04);
+  const stoppedAt = game.paddleX;
+  assert(stoppedAt > atRelease && stoppedAt - atRelease < 30);
+  assert.equal(game.paddleVelocity, 0);
+  assert.equal(game.balls[0].x, stoppedAt);
+  game.update(0.1);
+  assert.equal(game.paddleX, stoppedAt);
 });
 
 test('keyboard crosses a wide court in about one second and stops at the edge', () => {

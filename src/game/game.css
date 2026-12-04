@@ -154,6 +154,10 @@
   height: min(23.75cqh, 17.1cqw);
   opacity: .3;
 }
+[data-phase='level-clear'] .score-number {
+  opacity: .92;
+  filter: drop-shadow(0 2px 0 #513629) drop-shadow(0 0 10px #ffb7636b);
+}
 .hearts {
   --empty-heart: #a08c75;
   --heart-full: #f5786d;
@@ -223,17 +227,39 @@
 }
 
 .overlay { position: absolute; inset: 0; display: grid; place-items: center; padding: 8px; background: #081813d9; text-align: center; pointer-events: none; }
-[data-phase='serve'] .overlay {
-  inset: max(67%, calc(var(--layout-bottom, 48%) + 1%)) 0 10%;
-  padding: 0 5px;
-  background: none;
+.serve-hint, .level-clear-feedback {
+  position: absolute;
+  inset-inline: 0;
+  margin: 0 auto;
+  width: max-content;
+  text-align: center;
+  pointer-events: none;
 }
-@container (max-height: 500px) {
-  [data-phase='serve'] .overlay-content {
-    grid-auto-flow: column;
-    align-items: center;
-    gap: 12px;
-  }
+.serve-hint {
+  bottom: clamp(32px, 15cqh, 110px);
+  padding: .35em 1em;
+  color: #e5dcc3;
+  background: radial-gradient(ellipse, #0a211fe8 34%, #0a211f00 76%);
+  font: 400 clamp(.875rem, 3.2cqw, 1.125rem)/1.35 'Cubic 11', 'Microsoft JhengHei', sans-serif;
+  text-shadow: 0 1px 3px #0a211f, 0 2px #0a211f;
+}
+.level-clear-feedback {
+  bottom: calc(50% + min(17cqh, 13cqw));
+  display: grid;
+  justify-items: center;
+  gap: clamp(3px, 1cqh, 8px);
+  padding: 0 14px;
+  color: var(--field-gold);
+  font: 400 clamp(.875rem, 3cqw, 1.125rem)/1.15 'Cubic 11', 'Microsoft JhengHei', sans-serif;
+  text-shadow: 0 2px #513629, 0 1px 8px #0a211f;
+}
+.level-clear-feedback p { margin: 0; }
+.level-clear-feedback canvas {
+  display: block;
+  width: auto;
+  height: clamp(16px, min(5cqh, 6cqw), 36px);
+  image-rendering: pixelated;
+  filter: drop-shadow(0 2px #61363b);
 }
 .overlay-content { display: grid; justify-items: center; gap: clamp(4px, 1cqw, 12px); }
 .overlay h2 {
@@ -244,8 +270,6 @@
   -webkit-text-stroke: 3px #111b17;
   text-shadow: 0 3px #aa453c, 0 6px #45262a;
 }
-.overlay p { font: 700 .8rem/1.2 var(--mono); color: #e2d0ae; }
-.overlay .bonus-score { color: var(--field-gold); }
 
 .button.primary-button {
   pointer-events: auto;

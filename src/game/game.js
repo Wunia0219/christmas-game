@@ -10,7 +10,9 @@ const KEYBOARD_ACCELERATION_SECONDS = 0.15;
 const KEYBOARD_RELEASE_SECONDS = 0.10;
 const KEYBOARD_TURN_BRAKE_SECONDS = 0.055;
 const POINTER_SPEED_MULTIPLIER = 1.25;
+const POINTER_ACCELERATION_SECONDS = 0.045;
 const POINTER_BRAKE_SECONDS = 0.10;
+const POINTER_RELEASE_SECONDS = 0.055;
 const PADDLE_EDGE_INSET = 8;
 const PADDLE_GRACE_TIME = 0.045;
 const PADDLE_GRACE_DEPTH = 18;
@@ -179,40 +181,58 @@ export class Game {
 
   stopPaddle() {
     this.paddleVelocity = 0;
+    this.pointerSteering = false;
   }
 
-  updatePaddle(seconds, direction, pointerX) {
-    const speed = this.paddleSpeed;
-    if (!direction && pointerX !== undefined) {
-      this.stopPaddle();
-      const target = this.clampPaddleX(pointerX);
-      const distance = Math.abs(target - this.paddleX);
-      const topSpeed = speed * POINTER_SPEED_MULTIPLIER;
-      const braking = topSpeed / POINTER_BRAKE_SECONDS;
-      // 依剩餘煞車距離限制速度。
-      const travel = Math.min(topSpeed, Math.sqrt(2 * braking * distance)) * seconds;
-      this.movePaddle(travel >= distance ? target : this.paddleX + Math.sign(target - this.paddleX) * travel);
-      return;
-    }
-
-    const targetVelocity = direction * speed;
-    const startVelocity = clamp(this.paddleVelocity, -speed, speed) || targetVelocity * KEYBOARD_START_SPEED_RATIO;
-    let goal = targetVelocity;
-    let acceleration = speed * (1 - KEYBOARD_START_SPEED_RATIO) / KEYBOARD_ACCELERATION_SECONDS;
-    if (!direction) {
-      acceleration = speed / KEYBOARD_RELEASE_SECONDS;
-    } else if (direction * startVelocity < 0) {
-      goal = 0;
-      acceleration = speed / KEYBOARD_TURN_BRAKE_SECONDS;
-    }
-
+  rampPaddleVelocity(seconds, goal, acceleration, startVelocity = this.paddleVelocity) {
     const maxChange = acceleration * seconds;
     const change = clamp(goal - startVelocity, -maxChange, maxChange);
     const rampTime = Math.abs(change) / acceleration;
     this.paddleVelocity = startVelocity + change;
-    const offset = this.paddleVelocity * seconds + (startVelocity - this.paddleVelocity) * rampTime / 2;
-    this.movePaddle(this.paddleX + offset);
-    if (this.paddleX === this.clampPaddleX(this.paddleVelocity > 0 ? this.width : 0)) this.stopPaddle();
+    return this.paddleVelocity * seconds - change * rampTime / 2;
+  }
+
+  updatePaddle(seconds, direction, pointerX) {
+    const speed = this.paddleSpeed;
+    const topSpeed = speed * POINTER_SPEED_MULTIPLIER;
+    let offset;
+    if (!direction && pointerX !== undefined) {
+      this.pointerSteering = true;
+      const target = this.clampPaddleX(pointerX);
+      const distance = target - this.paddleX;
+      const braking = topSpeed / POINTER_BRAKE_SECONDS;
+      // 預留一步的煞車距離，讓接近目標時的速度逐步降到零。
+      const brakingStep = braking * seconds;
+      const speedLimit = Math.sqrt(2 * braking * Math.abs(distance) + brakingStep ** 2) - brakingStep;
+      const goal = Math.sign(distance) * Math.min(topSpeed, speedLimit);
+      const slowing = goal * this.paddleVelocity < 0 || Math.abs(goal) < Math.abs(this.paddleVelocity);
+      offset = this.rampPaddleVelocity(seconds, goal, slowing ? braking : topSpeed / POINTER_ACCELERATION_SECONDS);
+      const nearRest = Math.abs(distance) < 0.5 && Math.abs(this.paddleVelocity) < brakingStep;
+      if (distance === 0 || offset / distance >= 1 || nearRest) {
+        this.movePaddle(target);
+        this.stopPaddle();
+        return;
+      }
+    } else if (!direction && this.pointerSteering) {
+      offset = this.rampPaddleVelocity(seconds, 0, topSpeed / POINTER_RELEASE_SECONDS);
+    } else {
+      this.pointerSteering = false;
+      const targetVelocity = direction * speed;
+      const startVelocity = clamp(this.paddleVelocity, -speed, speed) || targetVelocity * KEYBOARD_START_SPEED_RATIO;
+      let goal = targetVelocity;
+      let acceleration = speed * (1 - KEYBOARD_START_SPEED_RATIO) / KEYBOARD_ACCELERATION_SECONDS;
+      if (!direction) {
+        acceleration = speed / KEYBOARD_RELEASE_SECONDS;
+      } else if (direction * startVelocity < 0) {
+        goal = 0;
+        acceleration = speed / KEYBOARD_TURN_BRAKE_SECONDS;
+      }
+      offset = this.rampPaddleVelocity(seconds, goal, acceleration, startVelocity);
+    }
+
+    const nextX = this.paddleX + offset;
+    this.movePaddle(nextX);
+    if (this.paddleX !== nextX || this.paddleVelocity === 0) this.stopPaddle();
   }
 
   action() {

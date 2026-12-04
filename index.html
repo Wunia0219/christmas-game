@@ -167,10 +167,14 @@
             <div class="launch-countdown" id="launch-countdown" aria-hidden="true" hidden>
               <canvas id="countdown-pixels" width="7" height="9"></canvas>
             </div>
+            <p class="serve-hint" id="serve-hint" aria-hidden="true" hidden>輕點球場發球</p>
+            <div class="level-clear-feedback" id="level-clear-feedback" aria-hidden="true" hidden>
+              <p>通關獎分</p>
+              <canvas id="level-bonus" width="33" height="7"></canvas>
+            </div>
             <div class="overlay" id="overlay">
               <div class="overlay-content">
                 <h2 id="message"></h2>
-                <p id="level-bonus" class="bonus-score" hidden></p>
                 <button class="button primary-button" id="action" type="button" disabled>
                   <span id="action-label">載入中</span>
                 </button>
@@ -192,7 +196,7 @@
         </footer>
       </section>
 
-      <p class="sr-only" id="controls">用左右方向鍵、A 或 D 鍵，或移動滑鼠來控制球拍。按上方向鍵發球。用觸控螢幕時，左右拖曳可移動球拍，輕點即可發球。</p>
+      <p class="sr-only" id="controls">用左右方向鍵、A 或 D 鍵、移動滑鼠或左右拖曳來控制球拍。需要再發球時，輕點球場或按上方向鍵。</p>
       <p class="sr-only" id="announcement" role="status"></p>
     </main>
 
