@@ -63,7 +63,7 @@ export async function isClosingAfterSettlement() {
   return run === activeRun && result?.activityClosed === true;
 }
 
-async function settleRun({ phase, score }) {
+async function settleRun({ phase, score, timeBonus }) {
   const run = activeRun;
   if (!run || run.settlement) return;
   run.settlement = new AbortController();
@@ -77,14 +77,14 @@ async function settleRun({ phase, score }) {
     run.settlement = undefined;
     const retry = document.getElementById('settlement-retry');
     retry.querySelector('p').textContent = '還沒確認這局的成績。' + error.message;
-    retry.querySelector('button').onclick = () => { retry.close(); void settleRun({ phase, score }); };
+    retry.querySelector('button').onclick = () => { retry.close(); void settleRun({ phase, score, timeBonus }); };
     retry.showModal();
     return;
   }
   if (signal.aborted) return;
   run.result = result;
   clearInterval(run.heartbeat);
-  await showSettlement(result, phase, signal, () => fadeBackgroundMusic(0));
+  await showSettlement({ ...result, timeBonus }, phase, signal, () => fadeBackgroundMusic(0));
   if (signal.aborted) return;
   if (result.activityClosed) {
     location.replace('/');

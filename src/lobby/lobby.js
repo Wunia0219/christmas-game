@@ -219,6 +219,7 @@ const table = scrollWindow.firstElementChild;
 const rows = table.tBodies[0];
 const firstScore = document.getElementById('leaderboard-first-score');
 const firstPlayer = document.getElementById('leaderboard-first-player');
+const firstLabel = document.getElementById('leaderboard-first-label');
 const scrollPixelsPerSecond = 22;
 const topPauseMs = 500;
 const bottomPauseMs = 2000;
@@ -229,6 +230,7 @@ let animation;
 let scrollGeometry;
 export function renderLeaderboard(rankings) {
   const [first, ...others] = rankings;
+  firstLabel.textContent = others[0]?.rank === 1 ? '並列第 1 名' : '榜首';
   firstScore.textContent = first ? formatScore(first.score) : '';
   firstPlayer.textContent = first?.label ?? '還沒有人上榜';
   firstPlayer.parentElement.classList.toggle('leaderboard-current', Boolean(first?.current));

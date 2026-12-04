@@ -315,7 +315,7 @@ export async function initGame({ onRunStart, onRunEnd }) {
     const settling = Object.hasOwn(END_MESSAGES, game.phase);
     if (settling && !reportedRunEnd) {
       reportedRunEnd = true;
-      onRunEnd({ phase: game.phase, score: game.score });
+      onRunEnd({ phase: game.phase, score: game.score, timeBonus: showTimeBonus ? game.timeBonus : undefined });
     }
     const phase = lifeLoss ? 'life-loss' : game.phase;
     const launchNumber = phase === 'countdown' ? Math.ceil(game.launchIn) : 0;

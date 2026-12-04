@@ -1,5 +1,5 @@
 import { createHash, createHmac, randomBytes, randomInt, randomUUID, timingSafeEqual } from 'node:crypto';
-import { isPlayerPhone, rankPlayers } from '../src/ranking/leaderboard.js';
+import { addPlayerScore, isPlayerPhone, rankPlayers } from '../src/ranking/leaderboard.js';
 import { checkPlayerName, playerNameKey } from '../src/shared/player-name.js';
 
 // 開發用資料只存在本機伺服器記憶體。每次開放的場次都有獨立識別碼。
@@ -115,7 +115,7 @@ export function createActivity(now = Date.now, control = {}, hashPassword = (val
             return [409, { error: '這個名字已有人使用，請換一個。' }];
           }
         }
-        player = { phone, name, score: player?.score ?? 0 };
+        player = { ...player, phone, name, score: player?.score ?? 0 };
         players.set(phone, player);
       }
       if (path === '/api/register') return [200, { name: player.name, rankings: rankings(phone) }];
@@ -146,10 +146,14 @@ export function createActivity(now = Date.now, control = {}, hashPassword = (val
         plays++;
         run.launched = true;
       }
-      const previous = rankings(run.phone).find((row) => row.current);
-      player.score += data.score;
+      const before = rankings(run.phone);
+      const previousIndex = before.findIndex((row) => row.current);
+      const previous = { ...before[previousIndex], position: previousIndex + 1 };
+      addPlayerScore(player, data.score, players.values());
       const rows = rankings(run.phone);
-      run.result = { previous, current: rows.find((row) => row.current), score: data.score };
+      const currentIndex = rows.findIndex((row) => row.current);
+      const current = { ...rows[currentIndex], position: currentIndex + 1 };
+      run.result = { previous, current, score: data.score };
       run.expires = now() + 90000;
       activeCount();
       return [200, { ...run.result, rankings: rows, activityClosed: !session }];

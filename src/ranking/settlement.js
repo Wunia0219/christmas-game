@@ -1,6 +1,6 @@
-import { END_MESSAGES } from '../game/constants.js';
+import { END_MESSAGES, TIME_BONUS_RATE } from '../game/constants.js';
 import { reducedMotion } from '../shared/motion.js';
-import { formatScore } from './leaderboard.js';
+import { formatScore, rankSortedPlayers } from './leaderboard.js';
 import { playScoreChime } from '../shared/music.js';
 
 const panel = document.getElementById('settlement');
@@ -111,19 +111,35 @@ function otherCard(ctx, y, row, rank) {
   text(ctx, row.label, 119, y, 19, cream, 'left');
   text(ctx, formatScore(row.score), 493, y, 23, cream, 'right');
 }
-function rankMessage(change, current) {
-  if (!change) return '目前第 ' + current.rank + ' 名';
-  return (change > 0 ? '上升 ' : '下降 ') + Math.abs(change) + ' 名';
+function standingsForAnimation({ previous, current, rankings }) {
+  const currentIndex = rankings.findIndex((row) => row.current);
+  const others = rankings.filter((row) => !row.current);
+  const from = Math.max(1, Math.min(others.length + 1, previous.position ?? previous.rank));
+  const to = currentIndex < 0 ? current.position ?? current.rank : currentIndex + 1;
+  const direction = Math.sign(from - to);
+  const adjacentTie = rankings[to - 1 - direction]?.score === current.score;
+  const before = [...others];
+  before.splice(from - 1, 0, previous);
+  const oldRanks = rankSortedPlayers(before);
+  const rows = others.map((row, index) => {
+    const oldPosition = index + (index < from - 1 ? 1 : 2);
+    const position = index + (index < to - 1 ? 1 : 2);
+    return { row, oldPosition, position, oldRank: oldRanks[oldPosition - 1].rank };
+  });
+  return { from, to, rows, direction, cardOffset: adjacentTie ? 0 : direction,
+    tied: others.some((row) => row.rank === current.rank && row.score === current.score) };
 }
 
-function drawSettlementBoard(ctx, result, phase, elapsed, reduced) {
-  const { previous, current, score, rankings } = result;
-  const change = previous.rank - current.rank;
+function drawSettlementBoard(ctx, result, standings, phase, elapsed, reduced) {
+  const { previous, current, score, timeBonus } = result;
+  const { from, to, rows, direction, cardOffset, tied } = standings;
+  const positionChange = from - to;
+  const rankChange = previous.rank - current.rank;
   drawBoard(ctx);
   const t = reduced ? settlementDuration : elapsed;
   const entrance = smooth(progress(t, 0, 310));
   const ranking = smooth(progress(t, scoreLands, slideStarts - scoreLands));
-  const multiple = Math.abs(change) > 1;
+  const multiple = Math.abs(positionChange) > 1;
   const duration = multiple ? multiSlideDuration : slideDuration;
   const slide = progress(t, slideStarts, duration);
   const move = multiple ? (slide + smooth(slide)) / 2 : smooth(slide);
@@ -138,14 +154,23 @@ function drawSettlementBoard(ctx, result, phase, elapsed, reduced) {
   inset.addColorStop(0, '#35291f');
   inset.addColorStop(1, '#1c191b');
   box(ctx, 40, 70, 480, 86, 3, inset, '#76593f');
+  const scorePosted = score > 0 && t >= scoreLands;
   let scoreLabel = '本局得分';
-  if (score && t >= scoreLands) scoreLabel = '本局加了 ' + formatScore(score) + ' 分';
+  if (scorePosted) scoreLabel = '本局分數已加入累計';
   else if (score && t >= transferStarts) scoreLabel = '正在累計分數…';
   text(ctx, scoreLabel, 280, 90, 15, '#f6ce80');
-  const earned = remaining ? '+' + formatScore(remaining) : '0';
-  ctx.globalAlpha = entrance * smooth(progress(t, 240, 210));
-  text(ctx, earned, 280, 126, 37, '#774422');
-  text(ctx, earned, 280, 124, 37, gold);
+  const shownPoints = scorePosted ? score : remaining;
+  const earned = shownPoints ? '+' + formatScore(shownPoints) : '0';
+  const scoreY = timeBonus === undefined ? 124 : 115;
+  const scoreSize = timeBonus === undefined ? 37 : 31;
+  ctx.globalAlpha = entrance * (scorePosted ? smooth(progress(t, scoreLands, 180)) : smooth(progress(t, 240, 210)));
+  text(ctx, earned, 280, scoreY + 2, scoreSize, '#774422');
+  text(ctx, earned, 280, scoreY, scoreSize, gold);
+  if (timeBonus !== undefined) {
+    ctx.globalAlpha = entrance;
+    const seconds = timeBonus / TIME_BONUS_RATE;
+    text(ctx, `剩餘 ${seconds} 秒 × ${TIME_BONUS_RATE} 分　=　+${formatScore(timeBonus)} 分`, 280, 142, 14, cream);
+  }
 
   ctx.globalAlpha = entrance;
   ctx.fillStyle = '#22242b';
@@ -155,32 +180,28 @@ function drawSettlementBoard(ctx, result, phase, elapsed, reduced) {
   text(ctx, '名次', 75, 182, 15, '#d1c7b6');
   text(ctx, '玩家', 119, 182, 15, '#d1c7b6', 'left');
   text(ctx, '累計分數', 493, 182, 15, '#d1c7b6', 'right');
-  // 視窗捲過途中名次，玩家名牌只移動一列。
+  // 視窗依實際列的位置捲動，同分玩家各自有一列。
   const step = 54, center = 280;
-  const direction = Math.sign(change);
-  const playerPosition = previous.rank - change * move;
-  const centerRank = playerPosition + direction * move;
+  const playerPosition = from - positionChange * move;
+  const centerPosition = playerPosition + cardOffset * move;
   ctx.save();
   ctx.beginPath();
   ctx.rect(40, 197, 480, 163);
   ctx.clip();
   ctx.globalAlpha = ranking;
-  const firstIndex = Math.max(0, Math.floor(centerRank) - 4);
-  const endIndex = Math.min(rankings.length, Math.ceil(centerRank) + 3);
+  const firstIndex = Math.max(0, Math.floor(centerPosition) - 4);
+  const endIndex = Math.min(rows.length, Math.ceil(centerPosition) + 3);
   for (let index = firstIndex; index < endIndex; index++) {
-    const row = rankings[index];
-    if (row.rank === current.rank) continue;
-    const crossed = row.rank >= Math.min(previous.rank, current.rank)
-      && row.rank <= Math.max(previous.rank, current.rank);
-    const oldRank = crossed ? row.rank - direction : row.rank;
-    const yielded = crossed ? progress((row.rank - playerPosition) * direction, 0, 1) : 0;
-    const rowPosition = oldRank + direction * yielded;
-    const y = center + (rowPosition - centerRank) * step;
-    otherCard(ctx, y, row, Math.round(rowPosition));
+    const { row, oldPosition, position, oldRank } = rows[index];
+    const crossed = oldPosition !== position;
+    const yielded = crossed ? progress((position - playerPosition) * direction, 0, 1) : slide;
+    const rowPosition = oldPosition + (position - oldPosition) * yielded;
+    const y = center + (rowPosition - centerPosition) * step;
+    otherCard(ctx, y, row, yielded >= 0.5 ? row.rank : oldRank);
   }
   ctx.globalAlpha = entrance;
-  const playerY = center - step * direction * move + (1 - entrance) * 7;
-  playerCard(ctx, playerY, current, Math.round(playerPosition),
+  const playerY = center - step * cardOffset * move + (1 - entrance) * 7;
+  playerCard(ctx, playerY, current, slide === 1 ? current.rank : previous.rank,
     previous.score + transferred, flash);
   ctx.restore();
 
@@ -189,10 +210,11 @@ function drawSettlementBoard(ctx, result, phase, elapsed, reduced) {
     ctx.globalAlpha = Math.sin(Math.PI * flight);
     star(ctx, 304 + flight * 188, 130 + flight * 143, 5, gold);
   }
-  const summaryStarts = change ? slideStarts + duration : slideStarts;
+  const summaryStarts = positionChange || rankChange ? slideStarts + duration : slideStarts;
   ctx.globalAlpha = smooth(progress(t, summaryStarts, 290));
-  const summary = change ? '第 ' + previous.rank + ' 名 → 第 ' + current.rank + ' 名　·　' + rankMessage(change, current)
-    : rankMessage(change, current);
+  const standing = `${tied ? '並列' : ''}第 ${current.rank} 名`;
+  const summary = rankChange ? `第 ${previous.rank} 名 → ${standing}　·　${rankChange > 0 ? '上升' : '下降'} ${Math.abs(rankChange)} 名`
+    : `目前${standing}`;
   text(ctx, summary, 280, 375, 18, gold);
 }
 
@@ -204,10 +226,13 @@ export function hideSettlement() {
 export async function showSettlement(result, phase, signal, onReturnSoon) {
   if (signal.aborted) return;
   const reduced = reducedMotion.matches;
+  const standings = standingsForAnimation(result);
   panel.hidden = false;
   panel.focus({ preventScroll: true });
+  const bonus = result.timeBonus === undefined ? '' : `含剩餘 ${result.timeBonus / TIME_BONUS_RATE} 秒的 ${formatScore(result.timeBonus)} 分獎勵。`;
   announcement.textContent = END_MESSAGES[phase] + '。本局得到 ' + formatScore(result.score) +
-    ' 分，累計 ' + formatScore(result.current.score) + ' 分，目前第 ' + result.current.rank + ' 名。';
+    ' 分。' + bonus + '累計 ' + formatScore(result.current.score) + ' 分，目前' +
+    (standings.tied ? '並列' : '') + '第 ' + result.current.rank + ' 名。';
   const ctx = canvas.getContext('2d');
   const start = performance.now();
   let chimed = false;
@@ -231,7 +256,7 @@ export async function showSettlement(result, phase, signal, onReturnSoon) {
       ctx.setTransform(width / 536, 0, 0, height / 398, -12 * width / 536, -7 * height / 398);
       ctx.clearRect(12, 7, 536, 398);
       ctx.save();
-      drawSettlementBoard(ctx, result, phase, elapsed, reduced);
+      drawSettlementBoard(ctx, result, standings, phase, elapsed, reduced);
       ctx.restore();
       if (!chimed && result.score && elapsed >= scoreLands && !reduced) {
         chimed = true;

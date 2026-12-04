@@ -229,6 +229,34 @@ test('late background requests and settlement retries keep the score and play co
   assert.equal(play('start', { phone })[1].totalPlays, first.totalPlays + 1);
 });
 
+test('activity rankings use settlement order for equal scores, even within the same millisecond', () => {
+  const { admin, play } = fixture(() => 300);
+  admin('open');
+  const firstRegistration = '0900000006';
+  const firstScore = '0900000007';
+  const third = '0900000008';
+  play('register', { phone: firstRegistration, name: '甲測試' });
+  play('register', { phone: firstScore, name: '乙測試' });
+  play('register', { phone: third, name: '丙測試' });
+  const scoreRound = (phone, score) => {
+    const { id } = play('start', { phone })[1];
+    const [status, result] = play('settle', { id, score });
+    assert.equal(status, 200);
+    return { id, result };
+  };
+  const first = scoreRound(firstScore, 90);
+  const second = scoreRound(firstRegistration, 90);
+  scoreRound(third, 30);
+  assert.equal(first.result.current.position, 1);
+  assert.equal(second.result.current.position, 2);
+  assert.equal(second.result.current.rank, 1);
+  assert.equal(play('settle', { id: first.id, score: 90 })[1].current.position, 1);
+  assert.deepEqual(play('rankings')[1].map(({ label, rank }) => [label, rank]), [
+    ['乙測試', 1], ['甲測試', 1], ['丙測試', 3],
+  ]);
+  assert.deepEqual(play('admin/data')[1].players.map(({ rank }) => rank), [1, 1, 3]);
+});
+
 test('repeated activity cycles preserve scores and allow a scheduled close to be canceled', () => {
   const { status, admin, play } = fixture();
   const phone = '0900000005';

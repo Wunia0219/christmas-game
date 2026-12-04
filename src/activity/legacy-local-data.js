@@ -1,3 +1,5 @@
+import { rankSortedPlayers } from '../ranking/leaderboard.js';
+
 // 已啟動的舊版測試程序只把資料存在記憶體，先過濾示範資料即可保留玩家。
 const sampleScores = new Map([
   ['小麋鹿', 18450], ['雪花隊長', 15280], ['叮噹', 12760],
@@ -25,13 +27,16 @@ export function actualLocalActivityData(path, data) {
   seededSession = samples.size === 0;
   if (!seededSession) return data;
 
-  const actualRanks = players.map((player, index) => ({ ...player, rank: index + 1 }));
+  const actualRanks = rankSortedPlayers(players);
   if (path === 'rankings') return actualRanks;
   if (path !== 'settle') return { ...data, rankings: actualRanks };
 
-  const previous = { ...data.previous };
-  for (const score of sampleScores.values()) {
-    if (score >= previous.score) previous.rank--;
-  }
-  return { ...data, previous, current: actualRanks.find((player) => player.current), rankings: actualRanks };
+  const score = data.previous.score;
+  const rank = 1 + actualRanks.filter((player) => !player.current && player.score > score).length;
+  const samplesAbove = [...sampleScores.values()].filter((value) => value >= score).length;
+  const position = (data.previous.position ?? data.previous.rank) - samplesAbove;
+  const previous = { ...data.previous, rank, position };
+  const currentIndex = actualRanks.findIndex((row) => row.current);
+  const current = { ...actualRanks[currentIndex], position: currentIndex + 1 };
+  return { ...data, previous, current, rankings: actualRanks };
 }

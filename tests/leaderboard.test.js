@@ -19,10 +19,11 @@ test('a new phone starts at zero and settlement adds to its standing across relo
   await leaderboard.register(firstPhone);
   const rankings = await leaderboard.register(secondPhone);
   assert.deepEqual(rankings.map(({ phone }) => phone), [firstPhone, secondPhone]);
-  assert.deepEqual(rankings.at(-1), { phone: secondPhone, label: '未命名玩家', score: 0, rank: 2 });
+  assert.deepEqual(rankings.at(-1), { phone: secondPhone, label: '未命名玩家', score: 0, rank: 1 });
 
   const firstRun = await leaderboard.settle(secondPhone, 30);
-  assert.equal(firstRun.previous.rank, 2);
+  assert.equal(firstRun.previous.rank, 1);
+  assert.equal(firstRun.previous.position, 2);
   assert.equal(firstRun.current.rank, 1);
   assert.equal(firstRun.current.score, 30);
   await leaderboard.register(secondPhone);
@@ -52,6 +53,31 @@ test('alternating phones keep independent cumulative scores', async () => {
   assert.equal(leaderboard.rankings().find(({ phone }) => phone === second).score, 80);
 });
 
+test('ties keep achievement order and skip the occupied places across reloads', async () => {
+  const storage = memoryStorage();
+  const earlierRegistration = '0900000033';
+  const earlierScore = '0900000044';
+  const lowerScore = '0900000055';
+  const legacyLeaders = Array.from({ length: 21 }, (_, index) => ({
+    phone: '09' + String(index).padStart(8, '0'), score: 300 - index,
+  }));
+  storage.setItem('christmas-game:players', JSON.stringify(legacyLeaders));
+  const leaderboard = createLeaderboardStore(() => storage, () => undefined);
+  await leaderboard.register(earlierRegistration);
+  await leaderboard.settle(earlierScore, 100);
+  await leaderboard.settle(lowerScore, 90);
+  const tied = await leaderboard.settle(earlierRegistration, 100);
+  assert.equal(tied.previous.rank, 24);
+  assert.equal(tied.current.rank, 22);
+  assert.equal(tied.current.position, 23);
+
+  const reloaded = createLeaderboardStore(() => storage, () => undefined);
+  await reloaded.settle(earlierScore, 0);
+  assert.deepEqual(reloaded.rankings().slice(-3).map(({ phone, rank }) => [phone, rank]), [
+    [earlierScore, 22], [earlierRegistration, 22], [lowerScore, 24],
+  ]);
+});
+
 test('previously started local test sessions can omit demo players without hiding real players', () => {
   const rankings = [
     ['小麋鹿', 18450], ['雪花隊長', 15280], ['叮噹', 12760],
@@ -69,6 +95,7 @@ test('previously started local test sessions can omit demo players without hidin
   const settlement = actualLocalActivityData('settle', {
     previous: { rank: 12, score: 0 }, current: rankings[10], rankings,
   });
-  assert.equal(settlement.previous.rank, 2);
+  assert.equal(settlement.previous.rank, 1);
+  assert.equal(settlement.previous.position, 2);
   assert.equal(settlement.current.rank, 1);
 });
