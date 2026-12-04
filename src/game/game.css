@@ -11,15 +11,18 @@
 }
 .game-frame {
   --brand-rail: 51px;
+  --frame-gap: 8px;
+  --field-rim: 4px;
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
-  gap: 8px;
+  gap: var(--frame-gap);
   container-type: inline-size;
 }
 .topbar {
   --timer-width: 156px;
+  position: relative;
   display: grid;
-  grid-template-areas: 'organizations clock .';
+  grid-template-areas: 'organizations clock deer';
   grid-template-columns: minmax(0, 1fr) var(--timer-width) minmax(0, 1fr);
   align-items: center;
   min-height: var(--brand-rail);
@@ -51,6 +54,16 @@
   object-fit: contain;
 }
 .time-number { grid-area: clock; justify-self: center; width: min(var(--timer-width), 100%); }
+.header-deer {
+  --deer-rim-overlap: 2px;
+  position: absolute;
+  grid-area: deer;
+  inset-block: -2px calc(var(--field-rim) - var(--frame-gap) - var(--deer-rim-overlap));
+  inset-inline-end: 0;
+  width: min(100%, clamp(105px, 18cqw, 252px));
+  pointer-events: none;
+}
+.header-deer canvas { display: block; width: 100%; height: 100%; }
 .timer-trigger {
   display: block;
   width: 100%;
@@ -100,7 +113,7 @@
 .field-stage::before { right: calc(100% + 6px); }
 .field-stage::after { left: calc(100% + 6px); }
 .field {
-  --field-shadow: 0 0 0 1px #b38961, 0 0 0 4px #51362f, 0 3px 0 4px #b88d68, 0 10px 22px #61423548;
+  --field-shadow: 0 0 0 1px #b38961, 0 0 0 var(--field-rim) #51362f, 0 3px 0 var(--field-rim) #b88d68, 0 10px 22px #61423548;
   --snow: #fff2cf;
   --field-gold: #ffcb70;
   --field-ink: #0a211f;
@@ -271,8 +284,8 @@
 }
 @container (max-width: 650px) {
   .topbar {
-    grid-template-areas: 'organizations clock';
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr) var(--timer-width) minmax(48px, 15cqw);
+    column-gap: 8px;
   }
   .organization { white-space: normal; }
 }
@@ -280,21 +293,27 @@
   @container (max-width: 780px) {
     .topbar {
       --timer-width: 156px;
-      grid-template-areas: 'organizations' 'clock';
-      grid-template-columns: minmax(0, 1fr);
+      grid-template-areas: 'organizations organizations organizations' '. clock deer';
+      grid-template-columns: minmax(0, 1fr) var(--timer-width) minmax(0, 1fr);
       gap: 8px;
     }
     .organizations { border-bottom: 1px solid #97705d55; }
     .organization-logo { width: 36px; }
+    .header-deer { grid-row: 1 / -1; }
     .game-deck { height: 46px; }
   }
 }
 @container (max-width: 390px) {
   .organizations { --brand-separation: 12px; }
 }
+@media (orientation: portrait) {
+  @container (max-width: 306px) {
+    .header-deer { grid-row: deer; }
+  }
+}
 @media (orientation: landscape) and (max-height: 460px) {
   .game-shell { --side-gutter: var(--viewport-gutter-inline); }
-  .game-frame { --brand-rail: 40px; gap: 7px; }
+  .game-frame { --brand-rail: 40px; --frame-gap: 7px; }
   .topbar { --timer-width: clamp(88px, 22dvh, 112px); }
   .deck-brand { min-height: 40px; }
   .organization-logo { width: min(36px, 9dvh); }

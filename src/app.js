@@ -1,6 +1,7 @@
 import { reducedMotion } from './shared/motion.js';
 import { activityRequest, session } from './activity/client.js';
 import { bindFullscreen } from './shared/fullscreen.js';
+import { createHeaderDeer } from './game/header-deer.js';
 import { openEntryIntro } from './intro/intro.js';
 import { clearPlayerPhone, getPlayerPhone, openPhoneDialog, renderLeaderboard } from './lobby/lobby.js';
 import { fadeBackgroundMusic, prepareEntryChime, setBackgroundMusic } from './shared/music.js';
@@ -10,6 +11,7 @@ const root = document.documentElement;
 const theme = document.querySelector('meta[name="theme-color"]');
 const lobby = document.getElementById('lobby-view');
 const gameView = document.getElementById('game-view');
+const headerDeer = createHeaderDeer(document.getElementById('header-deer'), gameView.querySelector('.organizations .organization-logo'));
 const field = document.getElementById('field');
 const enterGame = document.getElementById('enter-game');
 const returnToLobby = document.getElementById('return-to-lobby');
@@ -123,6 +125,7 @@ function showCurrentView({ startingGame = false } = {}) {
   if (switching) clearPlayerPhone();
   lobby.hidden = inGame;
   gameView.hidden = !inGame;
+  headerDeer.setActive(inGame);
   root.classList.toggle('lobby-page', !inGame);
   theme.content = inGame ? '#ecdec7' : '#0d2235';
   document.title = inGame ? '聖誕打磚塊 | 東勢長頸鹿美語' : '聖誕打磚塊大廳 | 東勢長頸鹿美語';
