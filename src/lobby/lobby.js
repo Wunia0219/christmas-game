@@ -17,7 +17,7 @@ const nameCount = document.getElementById('player-name-count');
 const submit = phone.form.querySelector('button[type="submit"]');
 const phoneViewport = window.visualViewport;
 const defaultPhoneHint = phoneHint.textContent;
-const playerNameHint = `最多 ${playerNameLimit} 個字元，會顯示在排行榜上。`;
+const playerNameHint = '排行榜上會顯示這個暱稱。';
 const phoneDigits = (value) => value.normalize('NFKC').replace(/\D/g, '');
 const formatPhoneDigits = (digits) => [digits.slice(0, 2), digits.slice(2, 5), digits.slice(5, 8)].filter(Boolean).join('-');
 let confirmedPlayer;
@@ -62,6 +62,7 @@ function clearPhoneDraft() {
   onPhoneConfirmed = undefined;
   pendingPhone = '';
   phone.value = '';
+  phone.removeAttribute('aria-invalid');
   phone.disabled = phoneStep.hidden = phoneTitle.hidden = false;
   name.value = '';
   updatePlayerName();
@@ -149,7 +150,7 @@ phone.form.addEventListener('submit', async (event) => {
       name.disabled = nameStep.hidden = nameTitle.hidden = false;
       name.required = true;
       showPlayerNameHint();
-      submit.textContent = '完成';
+      submit.textContent = onPhoneConfirmed ? '開始遊戲' : '完成';
       name.focus({ preventScroll: true });
       return;
     }
@@ -187,7 +188,19 @@ function formatPhoneSuffix() {
   phone.setSelectionRange(caret, caret);
 }
 
+phone.addEventListener('invalid', (event) => {
+  event.preventDefault();
+  phone.setAttribute('aria-invalid', 'true');
+  setPhoneHint(phone.value ? '請輸入手機號碼的後 8 碼。' : '請輸入手機號碼。', true);
+  phone.focus({ preventScroll: true });
+});
+function clearPhoneError() {
+  phone.removeAttribute('aria-invalid');
+  if (phoneHint.hasAttribute('data-error')) setPhoneHint(defaultPhoneHint);
+}
+
 phone.addEventListener('input', (event) => {
+  clearPhoneError();
   if (!event.isComposing) formatPhoneSuffix();
 });
 phone.addEventListener('compositionend', formatPhoneSuffix);
@@ -213,6 +226,7 @@ phone.addEventListener('paste', (event) => {
   } else if (digits) {
     phone.setRangeText(digits, phone.selectionStart, phone.selectionEnd, 'end');
   }
+  if (digits) clearPhoneError();
   formatPhoneSuffix();
 });
 

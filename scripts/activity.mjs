@@ -96,33 +96,33 @@ export function createActivity(now = Date.now, control = {}, hashPassword = (val
     if (path === '/api/unlock' && method === 'POST') {
       if (authorized) return [200, {}];
       if (!device) return [403, { error: '請允許這個網站使用 Cookie，再重新整理。' }];
-      if (binding) return [409, { error: '請使用指定的現場裝置遊玩。' }];
+      if (binding) return [409, { error: '請使用現場的遊戲電腦。' }];
       if (closing) return [409, { error: '活動即將結束，暫時無法啟用遊戲。' }];
       const entered = typeof data.password === 'string' ? data.password.trim() : '';
       if (!passwordHash || !timingSafeEqual(hashPassword(entered), passwordHash)) {
-        return [403, { error: '活動密碼錯誤，請重新輸入。' }];
+        return [403, { error: '密碼不對，請再試一次。' }];
       }
       binding = { id: randomUUID(), device };
       return [200, {}];
     }
-    if (!authorized) return [403, { error: '請使用指定的現場裝置遊玩。' }];
+    if (!authorized) return [403, { error: '請使用現場的遊戲電腦。' }];
     if (path === '/api/board' && method === 'GET') return [200, { rankings: rankings(), totalPlays: plays }];
     if (path === '/api/rankings' && method === 'GET') return [200, rankings()];
     if (method !== 'POST') return [405, { error: '不支援的操作' }];
     if (path === '/api/register' || path === '/api/start') {
-      if (closing) return [409, { error: '活動即將結束，暫時無法開始新的一局。' }];
-      if (!isPlayerPhone(data.phone)) return [400, { error: '請確認手機號碼是 09 開頭的 10 碼數字。' }];
+      if (closing) return [409, { error: '活動快結束了，現在不能開新的一局。' }];
+      if (!isPlayerPhone(data.phone)) return [400, { error: '請輸入 09 開頭的 10 碼手機號碼。' }];
       const phone = playerKey(data.phone);
       let player = players.get(phone);
       if (!player?.name) {
-        if (path === '/api/start') return [409, { error: '請先輸入玩家名稱。' }];
+        if (path === '/api/start') return [409, { error: '請先取個暱稱。' }];
         if (data.name === undefined) return [200, { needsName: true }];
         const { name, error } = checkPlayerName(data.name);
         if (error) return [400, { error }];
         const nameKey = playerNameKey(name);
         for (const { name: registeredName } of players.values()) {
           if (registeredName && playerNameKey(registeredName) === nameKey) {
-            return [409, { error: '這個名字已有人使用，請換一個。' }];
+            return [409, { error: '這個暱稱有人用了，換一個試試。' }];
           }
         }
         player = { ...player, phone, name, score: player?.score ?? 0 };
@@ -134,14 +134,14 @@ export function createActivity(now = Date.now, control = {}, hashPassword = (val
       return [201, { id, totalPlays: plays }];
     }
     if (path === '/api/settle-device') {
-      if (data.bindingId !== binding.id) return [403, { error: '裝置綁定已變更。' }];
-      if (!Number.isSafeInteger(data.score) || data.score < 0) return [400, { error: '分數無效' }];
-      if (typeof data.id !== 'string') return [400, { error: '場次無效' }];
+      if (data.bindingId !== binding.id) return [403, { error: '這台裝置已無法送出成績，請找工作人員。' }];
+      if (!Number.isSafeInteger(data.score) || data.score < 0) return [400, { error: '這一局的分數有誤，請找工作人員。' }];
+      if (typeof data.id !== 'string') return [400, { error: '找不到這一局的紀錄。' }];
       let queued = runs.get(data.id);
       if (!queued) {
         if (!/^offline-[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(data.id))
-          return [410, { error: '這一局已作廢。' }];
-        if (!isPlayerPhone(data.phone)) return [400, { error: '手機號碼無效。' }];
+          return [410, { error: '這一局不計分。' }];
+        if (!isPlayerPhone(data.phone)) return [400, { error: '請確認手機號碼。' }];
         const phone = playerKey(data.phone);
         let player = players.get(phone);
         if (!player?.name) {
@@ -167,7 +167,7 @@ export function createActivity(now = Date.now, control = {}, hashPassword = (val
       return [200, { ...run.result, rankings: rankings(run.phone), ...(run.deviceQueue ? { totalPlays: plays } : {}), activityClosed: !session }];
     }
     if (run.result && (path === '/api/heartbeat' || path === '/api/launch')) return [200, {}];
-    if (run.result) return [410, { error: '這一局已結算' }];
+    if (run.result) return [410, { error: '這一局已經結算了。' }];
     if (path === '/api/heartbeat') {
       run.expires = now() + activeMs;
       run.recoverUntil = now() + recoveryMs;
@@ -178,9 +178,9 @@ export function createActivity(now = Date.now, control = {}, hashPassword = (val
       runs.delete(data.id);
       activeCount();
     } else if (path === '/api/settle') {
-      if (!Number.isSafeInteger(data.score) || data.score < 0) return [400, { error: '分數無效' }];
+      if (!Number.isSafeInteger(data.score) || data.score < 0) return [400, { error: '這一局的分數有誤，請找工作人員。' }];
       const player = players.get(run.phone);
-      if (!Number.isSafeInteger(player.score + data.score)) return [400, { error: '分數超出範圍' }];
+      if (!Number.isSafeInteger(player.score + data.score)) return [400, { error: '累計分數超出上限，請找工作人員。' }];
       const before = rankings(run.phone);
       const previousIndex = before.findIndex((row) => row.current);
       const previous = { ...before[previousIndex], position: previousIndex + 1 };

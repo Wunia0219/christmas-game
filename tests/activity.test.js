@@ -55,7 +55,7 @@ test('different phone numbers cannot register the same player name', () => {
   assert.equal(play('register', { phone: first, name })[0], 200);
   for (const candidate of [name, '  小鹿  ＭＩＡ  ']) {
     assert.deepEqual(play('register', { phone: second, name: candidate }),
-      [409, { error: '這個名字已有人使用，請換一個。' }]);
+      [409, { error: '這個暱稱有人用了，換一個試試。' }]);
   }
   assert.equal(play('register', { phone: first })[1].name, name);
   assert.deepEqual(play('register', { phone: second })[1], { needsName: true });
@@ -83,7 +83,7 @@ test('new player names screen common Taiwanese profanity without rejecting ordin
     'ㄇㄉ', 'ㄊㄇㄉ', 'ㄍㄋㄋ', 'ㄘㄠˋ', 'ㄇㄚ˙ㄉㄜ', 'ㄇㄚㄉㄜ˙', '小鹿ㄘㄠˋ',
     'cào', 'wocao', 'tamade', 'tsi-bai', 'khàu-pē', 'W.T.F.', 'shit',
   ]) {
-    assert.deepEqual(play('register', { phone, name }), [400, { error: '請換一個適合公開顯示的名字。' }], name);
+    assert.deepEqual(play('register', { phone, name }), [400, { error: '這個暱稱不能用在排行榜上，換一個試試。' }], name);
   }
   const ordinaryNames = [
     'USB小鹿', 'XiaoLu', '幹部', 'Mia★ㄅ', 'MiaE04', 'Luna04', '操場', '操作員',

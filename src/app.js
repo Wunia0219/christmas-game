@@ -67,13 +67,13 @@ export async function isClosingAfterSettlement() {
 export function hasRecoveringRun() { return Boolean(activeRun); }
 
 function showPending(saved) {
-  retry.querySelector('p').textContent = saved ? '成績已暫存，連線後會自動送出。' : '等待連線送分，請保留此頁。';
+  retry.querySelector('p').textContent = saved ? '成績已暫存，連上網路後會自動送出。' : '成績還沒存好，請保留這個畫面，等網路恢復。';
   if (!retry.open) retry.showModal();
 }
 
 export function syncFinished() {
   return flush(() => { lobbyRankings.notify(); void lobbyRankings.refresh(); }, () => {
-    activityError.textContent = '有一筆成績無法補送，請通知工作人員。';
+    activityError.textContent = '有一筆成績沒送出去，請找現場工作人員。';
   });
 }
 
@@ -177,8 +177,8 @@ function loadGame() {
     })
     .catch((error) => {
       console.error(error);
-      gameAnnouncement.textContent = '遊戲載入失敗，請重新載入。';
-      document.getElementById('message').textContent = '遊戲載入失敗，請重新載入。';
+      gameAnnouncement.textContent = '遊戲暫時打不開。';
+      document.getElementById('message').textContent = '遊戲暫時打不開。';
       document.getElementById('overlay').hidden = false;
       document.getElementById('action-label').textContent = '重新載入';
       const action = document.getElementById('action');

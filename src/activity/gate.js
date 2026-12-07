@@ -23,7 +23,7 @@ function showGate(state) {
     note.textContent = '';
   }
   openSession = state.session;
-  title.textContent = !state.session ? '活動尚未開放' : state.bound ? '請在現場遊玩' : '現場遊玩';
+  title.textContent = !state.session ? '活動還沒開放' : state.bound ? '請到活動現場玩' : '啟用現場遊戲';
   form.hidden = !canUnlock;
 }
 form.addEventListener('submit', async (event) => {
@@ -65,7 +65,7 @@ async function refreshActivity() {
     if (!session) {
       showGate({ session: null, bound: false });
       title.textContent = '暫時連不上遊戲';
-      note.textContent = '請重新整理再試一次。';
+      note.textContent = '';
     }
     return;
   }
@@ -99,7 +99,7 @@ async function refreshActivity() {
     console.error('無法載入大廳。', error);
     lobbyLoadFailed = true;
     title.textContent = '暫時無法載入大廳';
-    note.textContent = '請按「重新整理」再試一次。';
+    note.textContent = '';
   }
 }
 await checkActivity();

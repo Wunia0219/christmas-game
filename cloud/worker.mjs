@@ -59,7 +59,7 @@ export async function activityResponse(request, env, store = firestore(env), ver
   for (let attempt = 0; attempt < 5; attempt++) {
     let { state, version, game } = await store.read(readingDatabase);
     if (isPlayerData && !playerAuthorized(state)) {
-      return reply(403, { error: '請使用指定的現場裝置遊玩。' });
+      return reply(403, { error: '請使用現場的遊戲電腦。' });
     }
     const includeGame = !readingDatabase && Boolean((state.session || state.recoverySession) && (isPlayerData || adminPath || state.closing));
     if (includeGame) ({ state, version, game } = await store.read(true));
@@ -73,7 +73,7 @@ export async function activityResponse(request, env, store = firestore(env), ver
     const now = Date.now();
     const checkingCode = path === '/api/unlock' && method === 'POST' && device && state.session &&
       expected === state.session && !state.binding;
-    if (checkingCode && throttle?.until > now && throttle.errors >= 5) return reply(429, { error: '嘗試次數過多，請稍後再試。' });
+    if (checkingCode && throttle?.until > now && throttle.errors >= 5) return reply(429, { error: '請稍等一下再試。' });
     const [code, result] = activity.handle(path, method, data, expected, device);
     if (checkingCode && code === 403) {
       if (!throttle || throttle.until <= now) throttle = { errors: 0, until: now + 60000 };

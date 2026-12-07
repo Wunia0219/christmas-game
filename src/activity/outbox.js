@@ -57,7 +57,7 @@ export function offlineProfile(phone, name, profiles, records, board) {
   if (!name) return { needsName: true };
   if ([...board.map(r => r.label), ...profiles.values(), ...records.map(r => r.name)]
     .some(n => n && playerNameKey(n) === playerNameKey(name))) {
-    throw Error('這個名字已有人使用，請換一個。');
+    throw Error('這個暱稱有人用了，換一個試試。');
   }
   return { name };
 }

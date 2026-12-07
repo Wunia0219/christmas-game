@@ -18,7 +18,7 @@
   </head>
   <body>
     <main id="activity-gate" class="activity-gate">
-      <div><p>東勢長頸鹿美語 · 聖誕打磚塊</p><h1 id="gate-title" aria-live="polite">正在確認活動狀態…</h1>
+      <div><p>東勢長頸鹿美語 · 聖誕打磚塊</p><h1 id="gate-title" aria-live="polite">正在連線…</h1>
         <form id="device-unlock" hidden>
           <label for="device-password">6 位數活動密碼</label>
           <input id="device-password" type="password" inputmode="numeric" pattern="[0-9]{6}" minlength="6" maxlength="6" autocomplete="off" spellcheck="false" required>
@@ -53,11 +53,11 @@
             </div>
             <div class="lobby-slogans">
               <p>十元不嫌少，百元不嫌多</p>
-              <p>金額不設限 愛心不打折</p>
+              <p>金額不設限，愛心不打折</p>
             </div>
             <div class="lobby-brand">
               <button class="lobby-brand-logo" id="lobby-fullscreen" type="button" disabled
-                aria-label="切換全螢幕" aria-description="快速點兩下標誌，或按 Enter。" aria-pressed="false">
+                aria-label="切換全螢幕" aria-description="快速點兩下標誌。" aria-pressed="false">
                 <img class="lobby-identity-logo" src="./assets/organizations/dongshi-giraffe.webp" alt="" width="160" height="160" />
               </button>
               <p class="lobby-brand-name lobby-identity-name">東勢長頸鹿美語</p>
@@ -105,15 +105,16 @@
       <dialog class="lobby-phone-dialog" id="phone-dialog" aria-labelledby="phone-dialog-title">
         <form method="dialog" class="lobby-phone-form">
           <h2 id="phone-dialog-title">
-            <label id="phone-step-title" for="player-phone">輸入手機號碼</label>
-            <label id="name-step-title" for="player-name" hidden>輸入玩家名稱</label>
+            <label id="phone-step-title" for="player-phone">手機號碼</label>
+            <label id="name-step-title" for="player-name" hidden>取個暱稱</label>
           </h2>
-          <p id="phone-hint" role="status">開頭的 09 已填好，請輸入後面 8 碼。</p>
+          <p id="phone-hint" role="status">用同一個號碼玩，分數會累加。</p>
           <div class="lobby-phone" id="phone-step">
+            <span class="sr-only" id="phone-format">09 開頭，輸入後 8 碼。</span>
             <span class="lobby-phone-prefix" aria-hidden="true">09</span>
             <input id="player-phone" type="tel" inputmode="numeric" enterkeyhint="done" autocomplete="off"
               maxlength="12" pattern="[0-9]{2}-[0-9]{3}-[0-9]{3}" placeholder="XX-XXX-XXX"
-              aria-describedby="phone-hint" autofocus />
+              aria-describedby="phone-hint phone-format" autofocus />
           </div>
           <div class="lobby-name-step" id="name-step" hidden>
             <input id="player-name" type="text" autocomplete="off" enterkeyhint="done"
@@ -143,7 +144,7 @@
           <div class="time-number">
             <output class="sr-only" id="time-left" role="timer" aria-label="剩餘時間"><span id="time-value">2:00</span></output>
             <button class="timer-trigger" id="fullscreen-trigger" type="button" disabled
-              aria-label="切換全螢幕" aria-description="點兩下計時器，或按 Enter。" aria-pressed="false">
+              aria-label="切換全螢幕" aria-description="快速點兩下計時器。" aria-pressed="false">
               <canvas id="time-pixels" width="26" height="7" aria-hidden="true"></canvas>
             </button>
           </div>
@@ -195,7 +196,7 @@
         </footer>
       </section>
 
-      <p class="sr-only" id="controls">用左右方向鍵、A 或 D 鍵、移動滑鼠或左右拖曳來控制球拍。需要再發球時，輕點球場或按上方向鍵。</p>
+      <p class="sr-only" id="controls">在球場上左右滑動，就能移動球拍。漏接後，輕點球場再發球。</p>
       <p class="sr-only" id="announcement" role="status"></p>
     </main>
 
@@ -203,7 +204,7 @@
       <div class="intro-scene" id="intro-scene">
         <div class="intro-recipients" aria-live="polite">
           <header class="intro-header" id="intro-header" hidden>
-            <h2 id="intro-title">這個聖誕，有你一起送暖。</h2>
+            <h2 id="intro-title">謝謝你一起送暖！</h2>
             <ul class="intro-organizations" aria-label="受贈團體">
               <li><img src="./assets/organizations/sfang.webp" alt="" width="44" height="44" /><span>十方啟能中心</span></li>
               <li><img src="./assets/organizations/wuja.webp" alt="" width="44" height="44" /><span>五甲教養院</span></li>

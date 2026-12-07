@@ -48,7 +48,7 @@ export async function registerPlayer(data, options) {
       disconnected();
     }
   }
-  if (!accepting) throw Error('請連線後再開始遊戲。');
+  if (!accepting) throw Error('等網路恢復就能開始玩。');
   const buffered = safeRecords();
   if (!profiles.has(data.phone)) {
     for (const r of buffered) {
@@ -70,13 +70,13 @@ export async function openRun(player) {
       disconnected();
     }
   }
-  if (!accepting) throw Error('請連線後再開始遊戲。');
+  if (!accepting) throw Error('等網路恢復就能開始玩。');
   // Do not accept an offline player if the device cannot retain the finished game.
   const id = 'offline-' + crypto.randomUUID();
   let contact;
   try { contact = await sealPhone(player.phone, scopeOf({ session, bindingId, id }));
     localStorage.setItem('ds-xmas:probe', '1'); localStorage.removeItem('ds-xmas:probe'); }
-  catch { throw Error('這台裝置無法暫存成績，請連線後再開始。'); }
+  catch { throw Error('這台裝置存不了成績，請等網路恢復再玩。'); }
   return { id, bindingId, contact, name: player.name,
     totalPlays: lastTotal == null ? 0 : lastTotal + safeRecords().filter(r => r.score > 0).length, offline: true };
 }
@@ -92,7 +92,7 @@ export async function post(record) {
   const { contact, ...data } = record;
   if (contact) {
     try { data.phone = await unsealPhone(contact, scopeOf(record)); }
-    catch { throw Object.assign(Error('無法讀取這筆暫存成績的玩家資料。'), { status: 422 }); }
+    catch { throw Object.assign(Error('找不到這筆成績的玩家資料，請找工作人員。'), { status: 422 }); }
   }
   const result = await activityRequest('settle-device', data, { activitySession: record.session, redirectOnInvalidSession: false });
   if (contact) profiles.set(data.phone, result.current.label);

@@ -27,4 +27,4 @@ export const BUFF_DURATION = 12;
 export const SHRINK_DURATION = 5;
 export const BUFFS = ['wide', 'guards', 'cannons'];
 
-export const END_MESSAGES = { lost: '遊戲結束', 'time-up': '時間到', won: '全部通關' };
+export const END_MESSAGES = { lost: '遊戲結束', 'time-up': '時間到', won: '三關全破' };

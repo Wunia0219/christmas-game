@@ -40,7 +40,7 @@ const heartPulseDuration = 340;
 const heartSquashDuration = 0.065;
 const heartSpinSpeed = 5;
 const multiballScoreLift = 34;
-const buffMessages = { wide: '球拍變長了！', guards: '底線有護盾了！', cannons: '雙側砲台啟動！' };
+const buffMessages = { wide: '球拍變長了！', guards: '底線有護盾了！', cannons: '兩邊的砲台啟動了！' };
 const number = (value, digits) => String(value).padStart(digits, '0');
 
 function pulseStrength(progress) {
@@ -151,7 +151,7 @@ export async function initGame({ onRunEnd }) {
       return;
     }
     if (event === 'heart-bounce') {
-      announcement.textContent = `愛心第 ${payload.count} 次彈跳。`;
+      announcement.textContent = `愛心彈了 ${payload.count} 下。`;
       return;
     }
     if (event === 'heart-catch') {
@@ -175,7 +175,7 @@ export async function initGame({ onRunEnd }) {
       return;
     }
     if (event === 'extra-ball') {
-      announcement.textContent = `多球！場上多了 ${spawnedBalls.length} 顆球。`;
+      announcement.textContent = `場上多了 ${spawnedBalls.length} 顆球。`;
       for (const ball of spawnedBalls) ballFlashes.set(ball, ballFlashDuration);
     }
     const brick = payload;
@@ -384,7 +384,7 @@ export async function initGame({ onRunEnd }) {
       scoreBonus.style.removeProperty('opacity');
       if (award) {
         const points = `+${award.points.toLocaleString('zh-TW')}`;
-        const label = award.kind === 'time' ? '剩餘時間' : '通關分數';
+        const label = award.kind === 'time' ? '時間獎分' : '通關獎分';
         scoreBonus.textContent = `${label} ${points}`;
         announcement.textContent = `${label} ${points} 分。`;
       }
@@ -418,9 +418,9 @@ export async function initGame({ onRunEnd }) {
     if (displayedPhase === phase && !levelChanged) return;
     displayedPhase = phase;
     frame.dataset.phase = phase;
-    if (phase === 'serve') announcement.textContent = `剩下 ${game.lives} 條命。輕點球場或按上方向鍵發球。`;
+    if (phase === 'serve') announcement.textContent = `剩下 ${game.lives} 條命。輕點球場發球。`;
     else if (clearing) {
-      announcement.textContent = END_MESSAGES[phase] ?? '本關通過。';
+      announcement.textContent = END_MESSAGES[phase] ?? '過關了。';
       scorePulse?.cancel();
       scorePopups.replaceChildren();
       pointerX = undefined;

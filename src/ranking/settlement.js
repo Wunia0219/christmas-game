@@ -156,9 +156,9 @@ function drawSettlementBoard(ctx, result, standings, phase, elapsed, reduced) {
   box(ctx, 40, 70, 480, 84, 3, inset, '#76593f');
   const scorePosted = score > 0 && t >= scoreLands;
   let scoreLabel = '本局得分';
-  if (result.provisional) scoreLabel = '本局成績已暫存';
-  else if (scorePosted) scoreLabel = '本局分數已加入累計';
-  else if (score && t >= transferStarts) scoreLabel = '正在累計分數…';
+  if (result.provisional) scoreLabel = '這局成績已暫存';
+  else if (scorePosted) scoreLabel = '已加進總分';
+  else if (score && t >= transferStarts) scoreLabel = '正在加分…';
   text(ctx, scoreLabel, 280, 92, 15, '#f6ce80');
   const shownPoints = scorePosted ? score : remaining;
   const earned = shownPoints ? '+' + formatScore(shownPoints) : '0';
@@ -207,7 +207,7 @@ function drawSettlementBoard(ctx, result, standings, phase, elapsed, reduced) {
   const summaryStarts = positionChange || rankChange ? slideStarts + duration : slideStarts;
   ctx.globalAlpha = smooth(progress(t, summaryStarts, 290));
   const standing = `${tied ? '並列' : ''}第 ${current.rank} 名`;
-  const summary = rankChange ? `第 ${previous.rank} 名 → ${standing}　·　${rankChange > 0 ? '上升' : '下降'} ${Math.abs(rankChange)} 名`
+  const summary = rankChange ? `從第 ${previous.rank} 名${rankChange > 0 ? '升到' : '降到'}${standing}`
     : `目前${standing}`;
   text(ctx, summary, 280, 375, 18, gold);
 }
@@ -223,7 +223,7 @@ export async function showSettlement(result, phase, signal, onReturnSoon) {
   const standings = standingsForAnimation(result);
   panel.hidden = false;
   panel.focus({ preventScroll: true });
-  announcement.textContent = (result.provisional ? '成績已暫存，以下為暫估排名。' : '') + END_MESSAGES[phase] + '。本局得到 ' + formatScore(result.score) +
+  announcement.textContent = (result.provisional ? '成績已暫存，連線後會更新排名。' : '') + END_MESSAGES[phase] + '。這局拿到 ' + formatScore(result.score) +
     ' 分。累計 ' + formatScore(result.current.score) + ' 分，目前' +
     (standings.tied ? '並列' : '') + '第 ' + result.current.rank + ' 名。';
   const ctx = canvas.getContext('2d');
