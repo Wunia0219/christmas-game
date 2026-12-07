@@ -80,9 +80,9 @@ test('each level shuffles brick types and snow while keeping slots, colors, coun
       }
       assert.deepEqual(actualCounts, counts);
       const heart = game.bricks.find(({ kind }) => kind === 'heart');
-      const centerX = heart.x + heart.width / 2;
-      assert(heart.y >= (game.bricks[0].y + game.bricks.at(-1).y) / 2);
-      assert(!game.bricks.some(({ x, y, width }) => y > heart.y && x <= centerX && centerX <= x + width));
+      const ys = game.bricks.map(brick => brick.y);
+      const relativeY = (heart.y - Math.min(...ys)) / (Math.max(...ys) - Math.min(...ys));
+      assert(relativeY >= 0.2 && relativeY <= 0.5);
       assert.deepEqual(Object.values(snowCounts), [0, 1, 2, 3]
         .map((index) => Math.floor((game.bricks.length + 3 - index) / 4)));
       const specialBricks = game.bricks.filter(({ kind }) => kind !== 'standard');
@@ -649,7 +649,7 @@ test('buff drops descend vertically and must be caught by the paddle', (context)
   assert.equal(random.mock.callCount(), 1);
 });
 
-test('a heart flies higher and drifts slower on each bounce, then restores a life on the fourth catch', () => {
+test('a heart reaches the same height and drifts slower on each bounce, then restores a life on the fourth catch', () => {
   const catches = [];
   const bounces = [];
   const game = new Game((event, payload) => {
@@ -690,9 +690,56 @@ test('a heart flies higher and drifts slower on each bounce, then restores a lif
   assert.equal(game.lives, LIVES);
   assert.equal(game.score, 30);
   assert.deepEqual(bounces, [1, 2, 3]);
-  assert.deepEqual(peaks.map(Math.round), [116, 172, 225]);
-  assert.deepEqual(lateralSpeeds, [200, 178, 110]);
+  assert.deepEqual(peaks.map(Math.round), [168, 168, 168]);
+  assert.deepEqual(lateralSpeeds, [170, 150, 94]);
   assert.deepEqual(catches.map(({ y, restored }) => ({ y, restored })), [{ y: bounceY, restored: true }]);
+});
+
+test('heart catches at the walls, paddle tips and center have equal height and flight time', () => {
+  for (const width of [650, WIDTH, 1080]) {
+    const game = startGame();
+    game.resize(width, HEIGHT);
+    const center = width / 2;
+    const tip = game.paddleWidth / 2 - 1;
+    for (const [x, paddle] of [[DROP_RADIUS, 0], [center - tip, center], [center, center],
+      [center + tip, center], [width - DROP_RADIUS, width]]) {
+      for (let bounces = 0; bounces < 3; bounces++) {
+        const baseline = game.paddleY - DROP_RADIUS;
+        const drop = { x, y: baseline, vx: x < center ? -94 : 94, vy: 92, bounces };
+        game.updateHeartDrop(drop, 1 / 120, game.clampPaddleX(paddle), 0);
+        assert.equal(drop.bounces, bounces + 1);
+        let peak = 0, steps = 1;
+        while (drop.y < baseline && steps < 400) {
+          peak = Math.max(peak, baseline - drop.y);
+          // Move the paddle out of reach to measure the whole arc in isolation.
+          game.updateHeartDrop(drop, 1 / 120, drop.x < center ? width : 0, 0);
+          steps++;
+        }
+        assert(Math.abs(peak - 168) < 0.01);
+        assert(Math.abs(steps / 120 - 2.733) < 0.01);
+      }
+    }
+  }
+});
+
+test('each level varies the heart location only within the upper-middle rows', (t) => {
+  let seed = 31;
+  t.mock.method(Math, 'random', () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 2 ** 32));
+  const game = new Game(() => {});
+  for (let level = 1; level <= LEVELS; level++) {
+    const seen = new Set();
+    for (let draw = 0; draw < 100; draw++) {
+      game.reset(level);
+      const ys = game.bricks.map(brick => brick.y);
+      const hearts = game.bricks.filter(brick => brick.kind === 'heart');
+      assert.equal(hearts.length, 1);
+      const [heart] = hearts;
+      const ratio = (heart.y - Math.min(...ys)) / (Math.max(...ys) - Math.min(...ys));
+      assert(ratio >= 0.2 && ratio <= 0.5);
+      seen.add(heart.x + ',' + heart.y);
+    }
+    assert(seen.size > 1);
+  }
 });
 
 test('a heart reverses at either side wall and keeps drifting in that direction after its next bounce', () => {
@@ -710,7 +757,7 @@ test('a heart reverses at either side wall and keeps drifting in that direction 
 
     game.update(0.1);
     assert.equal(drop.bounces, 2);
-    assert.equal(drop.vx, -direction * 178);
+    assert.equal(drop.vx, -direction * 150);
     assert(drop.vy < 0);
   }
 });

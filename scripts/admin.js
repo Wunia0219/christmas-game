@@ -21,18 +21,26 @@ const nextPage = document.querySelector('#data-next');
 const pageStatus = document.querySelector('#data-page');
 const number = new Intl.NumberFormat('zh-TW');
 const $ = id => document.querySelector('#' + id);
-const editor = $('player-details');
+const editor = $('player-editor');
+const editorDialog = $('editor-home');
+const overview = document.querySelector('.admin-overview');
+const compact = globalThis.matchMedia?.('(max-height: 36rem), (max-width: 42rem)');
+if (compact) {
+  const adapt = () => { overview.open = !compact.matches; };
+  adapt();
+  compact.addEventListener('change', adapt);
+}
 let editing;
 const editNumber = $('edit-number');
 const showNumber = (message, error) => showField(editNumber, $('edit-number-feedback'), message, error);
 const contactCheck = fieldCheck({
   read(finished) {
-    if (!editing || !editor.open) return;
+    if (editing?.field !== 'phone') return;
     const suffix = editNumber.value.replaceAll('-', '');
-    if (!suffix && !editing.phone) return;
+    if (!suffix && !editing.player.phone) return;
     if (!/^\d{8}$/.test(suffix)) return finished ? {message:incompletePhone, error:true} : null;
-    const value = '09' + suffix, playerId = editing.playerId;
-    if (value !== editing.phone) return {key:playerId + '/' + value, playerId, value};
+    const value = '09' + suffix, playerId = editing.player.playerId;
+    if (value !== editing.player.phone) return {key:playerId + '/' + value, playerId, value};
   },
   async check({playerId,value}, signal) {
     const response = await fetch('/api/admin/check-phone', { method:'POST', headers:{'Content-Type':'application/json', ...await adminHeaders()},
@@ -81,7 +89,7 @@ function display(next) {
   generate.hidden = !hasPassword;
   generate.disabled = busy;
   release.disabled = busy || !next.bindingId;
-  readData.disabled = readingData;
+  readData.disabled = readingData || Boolean(editing);
   document.querySelector('#device-state').textContent = next.bindingId ? '已綁定一台瀏覽器' : '目前尚無裝置綁定';
   document.querySelector('#password-state').textContent = next.passwordVersion
     ? (newPassword.hidden ? '密碼已設定' : '現場密碼')
@@ -96,7 +104,7 @@ function showUnavailable(message, retry = false) {
   $('login-state').textContent = message;
   newPassword.textContent = '';
   newPassword.hidden = true;
-  if (editor.open) editor.close();
+  if (editing) closeCell(false);
   dataAccessRevision++;
   dataTable.hidden = pagination.hidden = true;
   dataRows.replaceChildren();
@@ -179,7 +187,7 @@ function renderDataPage() {
 }
 
 function fitDataPages() {
-  if (dataTable.hidden) return;
+  if (dataTable.hidden || editing) return;
   const firstVisible = pages[page]?.[0];
   dataRows.replaceChildren(...playerRows);
   const available = dataRegion.clientHeight - dataTable.tHead.getBoundingClientRect().height - 1;
@@ -212,7 +220,7 @@ nextPage.onclick = () => {
 };
 
 readData.onclick = async () => {
-  if (readingData) return;
+  if (readingData || editing) return;
   const access = dataAccessRevision;
   readingData = readData.disabled = true;
   dataStatus.textContent = '讀取中…';
@@ -233,34 +241,21 @@ readData.onclick = async () => {
     const unattributedPlays = result.unattributedPlays ?? Math.max(0, totalPlays - assigned);
     dataStatus.textContent = `玩家 ${number.format(players.length)} 人，名單合計遊玩 ${number.format(assigned)} 次。`
       + (unattributedPlays ? `另有 ${number.format(unattributedPlays)} 次舊紀錄無法對應玩家，歷來共 ${number.format(totalPlays)} 次。` : '');
-    if (players.length) {
-      playerRows = players.map(player => {
-        const { rank, name, phone, score } = player;
+    playerRows = players.map(player => {
+        const { rank, name, score } = player;
         const row = document.createElement('tr');
-        for (const value of [rank, name, player.realName || '未登記', formatAdminPhone(phone) || '—', player.playCount == null ? '—' : number.format(player.playCount), number.format(score)]) row.insertCell().textContent = value;
-        const edit = document.createElement('button');
-        edit.textContent = '編輯';
-        edit.setAttribute('aria-label', '編輯' + name + '的玩家資料');
-        edit.onclick = () => {
-          contactCheck.reset();
-          editing = player;
-          $('edit-title').textContent = name;
-          $('edit-real').textContent = '真實姓名：' + (player.realName || '尚未登記');
-          $('edit-number').setCustomValidity('');
-          $('edit-number').value = phoneSuffix(player.phone || '');
-          $('edit-number').required = Boolean(player.phone);
-          $('edit-note').value = player.note || '';
-          $('edit-error').textContent = '';
-          editor.showModal();
-        };
-        row.insertCell().append(edit);
+        for (const value of [rank, name, player.realName || '未登記']) row.insertCell().textContent = value;
+        addEditableCell(row, player, 'phone');
+        row.insertCell().textContent = player.playCount == null ? '—' : number.format(player.playCount);
+        row.insertCell().textContent = number.format(score);
+        addEditableCell(row, player, 'note');
         return row;
-      });
-      pages = [];
-      page = 0;
-      dataTable.hidden = pagination.hidden = false;
-      fitDataPages();
-    }
+    });
+    pages = [];
+    page = 0;
+    dataTable.hidden = false;
+    pagination.hidden = !players.length;
+    fitDataPages();
   } catch {
     dataStatus.textContent = '無法讀取玩家資料，請重試。';
   } finally {
@@ -268,44 +263,127 @@ readData.onclick = async () => {
     readData.disabled = !state;
   }
 };
-editor.onclose = () => {
-  contactCheck.reset();
-  editing = undefined;
-  $('edit-real').textContent = $('edit-number').value = $('edit-note').value = '';
+function cellText(player, field) {
+  return (field === 'phone' ? formatAdminPhone(player.phone) : player.note) || '—';
+}
+
+function addEditableCell(row, player, field) {
+  const cell = row.insertCell();
+  const trigger = document.createElement('button');
+  const label = player.name + '的' + (field === 'phone' ? '手機號碼' : '備註');
+  trigger.type = 'button';
+  trigger.className = 'cell-value';
+  trigger.textContent = cellText(player, field);
+  trigger.setAttribute('aria-label', '編輯' + label);
+  trigger.setAttribute('aria-haspopup', 'dialog');
+  trigger.title = trigger.textContent;
+  trigger.onclick = () => {
+    if (editing) return;
+    const isPhone = field === 'phone';
+    const input = isPhone ? editNumber : $('edit-note');
+    editing = {player, field, input, trigger};
+    $('edit-error').textContent = '';
+    editNumber.setCustomValidity('');
+    editNumber.disabled = $('phone-controls').hidden = !isPhone;
+    $('edit-note').disabled = $('edit-note').hidden = isPhone;
+    editNumber.required = isPhone && Boolean(player.phone);
+    input.setAttribute('aria-label', label);
+    input.value = isPhone ? phoneSuffix(player.phone || '') : player.note || '';
+    $('edit-caption').textContent = label;
+    editorDialog.showModal();
+    positionEditor();
+    readData.disabled = previousPage.disabled = nextPage.disabled = true;
+    input.focus({preventScroll:true});
+  };
+  cell.append(trigger);
+}
+
+// The dialog is in the browser's top layer, so it never changes the table dimensions.
+function positionEditor() {
+  if (!editing || !editorDialog.open) return;
+  const anchor = editing.trigger.getBoundingClientRect();
+  const viewport = globalThis.visualViewport;
+  const left = viewport?.offsetLeft ?? 0, top = viewport?.offsetTop ?? 0;
+  const width = viewport?.width ?? document.documentElement.clientWidth;
+  const height = viewport?.height ?? document.documentElement.clientHeight;
+  editorDialog.style.maxHeight = Math.max(1, height - 16) + 'px';
+  editorDialog.style.maxWidth = Math.max(1, width - 16) + 'px';
+  const box = editorDialog.getBoundingClientRect();
+  const below = anchor.bottom + 4;
+  const y = below + box.height <= top + height - 8 ? below : anchor.top - box.height - 4;
+  editorDialog.style.left = Math.max(left + 8, Math.min(anchor.left, left + width - box.width - 8)) + 'px';
+  editorDialog.style.top = Math.max(top + 8, Math.min(y, top + height - box.height - 8)) + 'px';
+}
+new ResizeObserver(positionEditor).observe(editorDialog);
+globalThis.addEventListener?.('resize', positionEditor);
+globalThis.visualViewport?.addEventListener('resize', positionEditor);
+globalThis.visualViewport?.addEventListener('scroll', positionEditor);
+editorDialog.oncancel = event => {
+  event.preventDefault();
+  if (!$('edit-cancel').disabled) closeCell();
 };
-$('edit-cancel').onclick = () => editor.close();
-$('player-editor').onsubmit = async event => {
+
+function draftValue() {
+  const {field,input} = editing;
+  if (field === 'note') return input.value.trim();
+  const suffix = input.value.replaceAll('-', '');
+  return suffix ? '09' + suffix : '';
+}
+
+function closeCell(restoreFocus = true) {
+  const { trigger, player, field } = editing;
+  editorDialog.close();
+  editing = undefined;
+  contactCheck.reset();
+  editNumber.value = $('edit-note').value = $('edit-error').textContent = '';
+  $('edit-save').disabled = $('edit-cancel').disabled = false;
+  editNumber.readOnly = $('edit-note').readOnly = false;
+  trigger.textContent = cellText(player, field);
+  trigger.title = trigger.textContent;
+  readData.disabled = !state || readingData;
+  previousPage.disabled = page === 0;
+  nextPage.disabled = page + 1 >= pages.length;
+  if (restoreFocus) { fitDataPages(); trigger.focus({preventScroll:true}); }
+}
+
+$('edit-cancel').onclick = () => closeCell();
+editor.onkeydown = event => {
+  if (!event.isComposing && event.key === 'Escape' && !$('edit-save').disabled) {
+    event.preventDefault();
+    closeCell();
+  }
+};
+editor.onsubmit = async event => {
   event.preventDefault();
   if (!editing || $('edit-save').disabled) return;
-  const player = editing;
-  const patch = { playerId: player.playerId, revision: player.revision };
-  const suffix = $('edit-number').value.replaceAll('-', '');
-  const phone = suffix ? '09' + suffix : '', note = $('edit-note').value.trim();
-  if (phone !== (player.phone || '')) patch.phone = phone;
-  if (note !== (player.note || '')) patch.note = note;
-  if (Object.keys(patch).length === 2) { editor.close(); return; }
-  $('edit-save').disabled = true;
-  editNumber.readOnly = $('edit-note').readOnly = true;
+  const draft = editing;
+  const {player,field,input} = draft;
+  const value = draftValue();
+  if (value === (player[field] || '')) { closeCell(); return; }
+  $('edit-error').textContent = '';
+  $('edit-save').disabled = $('edit-cancel').disabled = input.readOnly = true;
   try {
-    if ('phone' in patch) {
+    if (field === 'phone') {
       const result = await contactCheck.schedule(true);
-      if (editing !== player || !editor.open || result?.error || editNumber.value.replaceAll('-', '') !== suffix) return;
+      if (editing !== draft || result?.error) return;
     }
     const response = await fetch('/api/admin/player', { method: 'POST',
       headers: { 'Content-Type': 'application/json', ...await adminHeaders() },
-      body: JSON.stringify(patch), signal: AbortSignal.timeout(8000) });
+      body: JSON.stringify({playerId:player.playerId, revision:player.revision, [field]:value}), signal: AbortSignal.timeout(8000) });
+    if (response.status === 403) { showUnavailable('請重新登入後再編輯。'); return; }
     const result = await response.json();
     if (!response.ok) throw Error(result.error || '無法儲存，請再試一次。');
-    if (editing === player && editor.open) editor.close();
-    if (state) await readData.onclick();
+    if (editing !== draft) return;
+    player[field] = value;
+    player.revision++;
+    closeCell();
   } catch (err) {
-    if (editing === player) {
+    if (editing === draft) {
       if (err.message === phoneConflict) { contactCheck.reset(); showNumber(err.message, true); }
       else $('edit-error').textContent = err.message;
     }
   } finally {
-    $('edit-save').disabled = false;
-    editNumber.readOnly = $('edit-note').readOnly = false;
+    if (editing === draft) $('edit-save').disabled = $('edit-cancel').disabled = input.readOnly = false;
   }
 };
 $('retry-login').onclick = () => cloudAdmin && !cloudLogin ? location.reload() : refresh();

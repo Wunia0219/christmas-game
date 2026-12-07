@@ -11,6 +11,7 @@
 .activity-gate p { font-weight: 700; letter-spacing: .1em; }
 .activity-gate h1 { margin: .35em 0 1em; font-size: clamp(2.2rem, 6vw, 4.75rem); }
 .activity-admin {
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   height: 100dvh;
   min-height: 0;
   padding: clamp(8px, 2dvh, 24px) clamp(8px, 2vw, 24px);
@@ -33,10 +34,10 @@
 .lobby-entry #activity-error:empty { display: none; }
 .activity-admin > .activity-card {
   display: grid;
-  grid-template: "heading heading" auto "overview data" minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1.15fr);
+  grid-template: "heading" auto "overview" auto "data" minmax(0, 1fr) / minmax(0, 1fr);
   gap: clamp(8px, 1.5dvh, 18px);
-  width: min(100%, 62rem);
-  height: min(100%, 39rem);
+  width: min(100%, 76rem);
+  height: min(100%, 52rem);
   min-height: 0;
   padding: clamp(10px, 2dvh, 24px);
   overflow: auto;
@@ -53,7 +54,13 @@
 .admin-heading p, .admin-panel p { margin: 0; line-height: 1.4; }
 .admin-heading p, #runs, #password-state, #data-status { color: #e4d3b2; font-size: .875rem; }
 #admin-auth { display: flex; align-items: center; gap: 8px; }
-.admin-overview { grid-area: overview; display: grid; align-content: start; gap: 8px; }
+.admin-overview { grid-area: overview; }
+.admin-overview summary { display: none; }
+.admin-controls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+@media (max-height: 36rem), (max-width: 42rem) {
+  .admin-overview summary { display: list-item; padding: 5px 8px; cursor: pointer; color: #f4d89d; }
+  .admin-controls { max-height: 33dvh; overflow: auto; }
+}
 .admin-panel { min-width: 0; padding: clamp(8px, 1.5dvh, 16px); border: 1px solid #695e50; border-radius: 9px; }
 .admin-panel h2 { margin: 0; font-size: 1.05rem; }
 .admin-panel .activity-actions { gap: 6px; margin-top: 7px; }
@@ -83,9 +90,7 @@
 .admin-data-table th { text-align: start; }
 #new-password { display: block; font: 700 1.35rem var(--mono); letter-spacing: .12em; }
 @media (max-width: 39rem) {
-  .activity-admin > .activity-card {
-    grid-template: "heading" auto "overview" auto "data" minmax(12rem, 1fr) / minmax(0, 1fr);
-  }
+  .admin-controls { grid-template-columns: minmax(0, 1fr); }
   #admin-auth { flex-direction: column; align-items: end; gap: 0; }
   .admin-data-table { font-size: .875rem; }
 }
@@ -99,31 +104,44 @@
 #device-unlock input, #device-unlock button { padding: 10px; border-radius: 5px; font: inherit; }
 #device-unlock button { background: #f4d89d; color: #202630; cursor: pointer; }
 
-.activity-card:has(.admin-overview[hidden]) .admin-data { grid-column: 1 / -1; }
-#player-editor { display: grid; gap: 8px; }
-#player-editor input, #player-editor textarea { width: 100%; padding: 8px; font: inherit; }
-#player-editor textarea { resize: vertical; }
-#player-editor .activity-actions { margin-top: 6px; }
-#edit-error { color: #ffc5b6; }
-
-.activity-admin > .activity-card {
-  width: min(100%, 76rem);
-  grid-template: "heading" auto "overview" auto "data" minmax(12rem, 1fr) / minmax(0, 1fr);
-}
-.admin-overview { grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); }
 .activity-admin > .activity-card:has(#login-gate:not([hidden])) {
   width: min(100%, 32rem); height: auto; grid-template: "heading" auto "login" auto / 1fr;
 }
 #login-gate { grid-area: login; }
 #auth-error:empty { display: none; }
-.activity-card:has(.admin-overview[hidden]):has(.admin-data:not([hidden])) { grid-template-rows: auto 0 minmax(12rem, 1fr); }
-.admin-data-table { min-width: 41rem; }
-.admin-data-table th:first-child { width: 3.5rem; }
-.admin-data-table th:nth-child(4) { width: 8.5rem; }
-.admin-data-table th:nth-child(5), .admin-data-table th:nth-child(6) { width: 6rem; }
-.admin-data-table th:last-child { width: 5rem; }
+.activity-card:has(.admin-overview[hidden]):has(.admin-data:not([hidden])) { grid-template-rows: auto minmax(0, 1fr); grid-template-areas: "heading" "data"; }
+.admin-data-table { min-width: 43rem; }
+.admin-data-table th:first-child { width: 3rem; }
+.admin-data-table th:nth-child(4) { width: 9rem; }
+.admin-data-table th:nth-child(5), .admin-data-table th:nth-child(6) { width: 5rem; }
+.admin-data-table th:last-child { width: 21%; }
 .admin-data-table td:nth-child(n+4), .admin-data-table button { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .admin-phone-field { display: flex; align-items: center; background: #0f1d2c; color: #fff0d2; border: 1px solid #748493; border-radius: 5px; padding-inline: 9px; font: 1.1rem var(--mono); }
 .admin-phone-field:focus-within { outline: 2px solid #f4d89d; }
 #player-editor .admin-phone-field input { min-width: 0; padding-inline: 0; background: transparent; color: inherit; border: 0; outline: 0; font: inherit; }
-#edit-phone-help { color: #e4d3b2; }
+#edit-error:empty { display: none; }
+.admin-data-table td:has(.cell-value) { padding: 0; }
+.admin-data-table .cell-value { width: 100%; min-height: 42px; text-align: start; background: transparent; color: inherit; border: 0; padding: 6px; font-weight: normal; cursor: text; }
+.admin-data-table .cell-value { display: block; overflow: hidden; text-overflow: ellipsis; }
+.admin-data-table .cell-value:is(:hover, :focus-visible) { background: #223a50; outline: 1px solid #a69678; outline-offset: -2px; }
+#editor-home {
+  position: fixed; inset: auto; margin: 0; width: 19rem; padding: 14px;
+  border-color: #bba581; overflow: auto; overscroll-behavior: contain;
+}
+#editor-home::backdrop { background: #08142142; }
+#player-editor { display: grid; gap: 8px; }
+#player-editor h2 { margin: 0; font-size: 1rem; overflow-wrap: anywhere; }
+#player-editor textarea { width: 100%; min-width: 0; resize: none; padding: 8px; font: inherit; }
+#player-editor input { width: 100%; padding-block: 8px; }
+#player-editor p { margin: 0; }
+#player-editor .activity-actions { margin: 0; gap: 8px; justify-content: flex-end; }
+#player-editor .activity-actions button { min-height: 38px; padding: 5px 14px; }
+.admin-phone-field span { flex: none; white-space: nowrap; }
+#edit-error { color: #ffc5b6; }
+@media (max-height: 30rem) {
+  .activity-admin { padding: 4px; }
+  .activity-admin > .activity-card { gap: 4px; padding: 6px; }
+  .admin-heading h1 { font-size: 1.15rem; }
+  .admin-panel button, #admin-auth button { min-height: 32px; }
+  .admin-panel { padding: 5px; }
+}

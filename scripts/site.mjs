@@ -63,11 +63,9 @@ async function findSource(file) {
 }
 
 if (mode === 'build' || mode === 'cloud') {
-  if (mode === 'cloud') {
-    files.set('admin/index.html', 'scripts/admin.html');
-    files.set('admin.js', 'scripts/admin.js');
-    files.set('admin-login.js', 'cloud/admin-login.js');
-  }
+  files.set('admin/index.html', 'scripts/admin.html');
+  files.set('admin.js', 'scripts/admin.js');
+  files.set('admin-login.js', 'cloud/admin-login.js');
   for (const [file, source] of files) {
     const destination = new URL(file, dist);
     await mkdir(new URL('.', destination), { recursive: true });
@@ -84,7 +82,7 @@ if (mode === 'build' || mode === 'cloud') {
     if (process.env.CLOUD_API_ORIGIN) {
       const origin = new URL(process.env.CLOUD_API_ORIGIN);
       if (origin.href !== productionWorkerOrigin + '/') throw Error('Netlify requires the production activity Worker');
-      await writeFile(redirects, '/api/* ' + origin.origin + '/api/:splat 200!\n/admin ' + origin.origin + '/admin/ 302\n');
+      await writeFile(redirects, '/api/* ' + origin.origin + '/api/:splat 200!\n');
     } else {
       await unlink(redirects).catch(error => { if (error.code !== 'ENOENT') throw error; });
     }

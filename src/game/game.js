@@ -497,8 +497,8 @@ export class Game {
       if (contact !== null && contact <= step) {
         const contactX = x + vx * contact;
         const contactY = this.paddleY - DROP_RADIUS;
-        const rebound = HEART.rebounds[bounces];
-        if (!rebound) {
+        const lateralSpeed = HEART.lateralSpeeds[bounces];
+        if (lateralSpeed === undefined) {
           const restored = this.lives < LIVES;
           if (restored) this.lives += 1;
           this.onEvent('heart-catch', { x: contactX, y: contactY, restored });
@@ -512,8 +512,8 @@ export class Game {
         Object.assign(drop, {
           x: contactX,
           y: contactY,
-          vx: direction * rebound.lateralSpeed,
-          vy: -rebound.riseSpeed,
+          vx: direction * lateralSpeed,
+          vy: -Math.sqrt(2 * HEART.reboundGravity * HEART.reboundHeight),
           bounces: bounces + 1,
           bouncedAt: this.playTime - remaining,
         });

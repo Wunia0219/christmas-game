@@ -152,12 +152,11 @@ function shuffle(items) {
 
 function placeSpecialBricks(slots, specials) {
   const candidates = shuffle(slots.filter(({ standardOnly }) => !standardOnly));
-  const middleY = (slots[0].y + slots.at(-1).y) / 2;
-  const heartSlot = candidates.find((slot) => {
-    const centerX = slot.x + slot.width / 2;
-    return slot.y >= middleY && !slots.some((other) =>
-      other.y > slot.y && centerX >= other.x && centerX <= other.x + other.width);
-  }) ?? slots.findLast(({ standardOnly }) => !standardOnly);
+  const top = Math.min(...slots.map(slot => slot.y));
+  const span = Math.max(...slots.map(slot => slot.y)) - top;
+  const heartSlot = candidates.find(slot => slot.y >= top + 0.2 * span && slot.y <= top + 0.5 * span)
+    ?? candidates.reduce((best, slot) =>
+      Math.abs(slot.y - top - 0.35 * span) < Math.abs(best.y - top - 0.35 * span) ? slot : best);
   const selected = new Set([heartSlot]);
   const paired = new Set();
 
