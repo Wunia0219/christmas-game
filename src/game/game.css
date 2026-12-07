@@ -130,8 +130,8 @@
 }
 .field::before {
   position: absolute;
-  inset: auto 0 0;
-  height: min(100%, 66.667cqw);
+  inset: auto -8px -8px;
+  height: calc(min(100%, 66.667cqw) + 16px);
   content: '';
   background: url('../../assets/backgrounds/christmas-forest.webp') center bottom / 100% auto no-repeat;
   image-rendering: pixelated;
@@ -181,7 +181,7 @@
   width: min(10cqh, 7.5cqw);
   aspect-ratio: 8 / 7;
   background: var(--heart-full);
-  clip-path: polygon(0 13%, 12% 13%, 12% 0, 38% 0, 38% 13%, 62% 13%, 62% 0, 88% 0, 88% 13%, 100% 13%, 100% 48%, 88% 48%, 88% 61%, 75% 61%, 75% 74%, 62% 74%, 62% 87%, 50% 100%, 38% 87%, 38% 74%, 25% 74%, 25% 61%, 12% 61%, 12% 48%, 0 48%);
+  clip-path: var(--heart-clip);
 }
 .heart::before { position: absolute; inset: 14.28% 62.5% auto 12.5%; height: 14.28%; content: ''; background: #ffb19a; }
 .heart.depleted { background: var(--empty-heart); }
@@ -198,7 +198,7 @@
   pointer-events: none;
 }
 .score-popups { position: absolute; inset: 0; pointer-events: none; container-type: inline-size; }
-.canvas-layer, .score-popups { translate: var(--blast-offset, none); }
+.field::before, .canvas-layer, .score-popups { translate: var(--field-shake-offset, none); }
 .brick-score {
   position: absolute;
   translate: -50% -50%;
@@ -206,6 +206,12 @@
   width: auto;
   image-rendering: pixelated;
   animation: brick-score-rise 580ms ease-out both;
+}
+.heart-pickup {
+  color: #ffcec0;
+  font: 400 clamp(.75rem, 2.5cqw, 1rem)/1 'Cubic 11', 'Microsoft JhengHei', sans-serif;
+  text-shadow: 0 1px #521e28;
+  white-space: nowrap;
 }
 @keyframes brick-score-rise {
   0% { transform: translateY(0); }

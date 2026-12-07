@@ -46,9 +46,9 @@ test('each level shuffles brick types and snow while keeping slots, colors, coun
   const game = new Game(() => {});
   assert.deepEqual(LEVEL_NAMES, ['Xmas', 'Giraffe', '十方　五甲']);
   const expectedCounts = [
-    { standard: 35, 'extra-ball': 3, buff: 3, hard: 6, invisible: 2, tnt: 2, shrink: 1, shield: 1, barrier: 1 },
-    { standard: 44, 'extra-ball': 3, buff: 3, hard: 6, invisible: 2, tnt: 2, shrink: 1, shield: 1, barrier: 1 },
-    { standard: 50, 'extra-ball': 4, buff: 4, hard: 6, invisible: 2, tnt: 2, shrink: 1, shield: 1, barrier: 1 },
+    { standard: 34, 'extra-ball': 3, buff: 3, hard: 6, invisible: 2, tnt: 2, shrink: 1, shield: 1, barrier: 1, heart: 1 },
+    { standard: 43, 'extra-ball': 3, buff: 3, hard: 6, invisible: 2, tnt: 2, shrink: 1, shield: 1, barrier: 1, heart: 1 },
+    { standard: 49, 'extra-ball': 4, buff: 4, hard: 6, invisible: 2, tnt: 2, shrink: 1, shield: 1, barrier: 1, heart: 1 },
   ];
 
   for (const [index, counts] of expectedCounts.entries()) {
@@ -66,6 +66,10 @@ test('each level shuffles brick types and snow while keeping slots, colors, coun
         assert.equal(hitsLeft, kind === 'hard' ? 2 : 1);
       }
       assert.deepEqual(actualCounts, counts);
+      const heart = game.bricks.find(({ kind }) => kind === 'heart');
+      const centerX = heart.x + heart.width / 2;
+      assert(heart.y >= (game.bricks[0].y + game.bricks.at(-1).y) / 2);
+      assert(!game.bricks.some(({ x, y, width }) => y > heart.y && x <= centerX && centerX <= x + width));
       assert.deepEqual(Object.values(snowCounts), [0, 1, 2, 3]
         .map((index) => Math.floor((game.bricks.length + 3 - index) / 4)));
       const specialBricks = game.bricks.filter(({ kind }) => kind !== 'standard');
@@ -630,6 +634,94 @@ test('buff drops descend vertically and must be caught by the paddle', (context)
   game.update(0.45);
   assert.equal(game.drops.length, 0);
   assert.equal(random.mock.callCount(), 1);
+});
+
+test('a heart flies higher and drifts slower on each bounce, then restores a life on the fourth catch', () => {
+  const catches = [];
+  const bounces = [];
+  const game = new Game((event, payload) => {
+    if (event === 'heart-catch') catches.push(payload);
+    if (event === 'heart-bounce') bounces.push(payload.count);
+  });
+  launchGame(game);
+  game.lives -= 1;
+  const brick = game.bricks.find(({ kind }) => kind === 'heart');
+  hitBrick(game, brick);
+  const [drop] = game.drops;
+  assert.equal(drop.kind, 'heart');
+  assert.equal(game.score, 30);
+  assert.equal(game.lives, LIVES - 1);
+  Object.assign(game.balls[0], { vx: 0, vy: 0 });
+  const { x, y } = drop;
+  game.movePaddle(x);
+  game.update(0.4);
+  assert(y - drop.y > 30 && y - drop.y < 34);
+  game.update(0.7);
+  assert.equal(drop.x, x);
+  assert(drop.y > y && drop.vy > 0 && drop.vy < 145);
+
+  const bounceY = game.paddleY - DROP_RADIUS;
+  const peaks = [0, 0, 0];
+  const lateralSpeeds = [];
+  for (let step = 0; step < 1800 && game.drops.length; step += 1) {
+    game.movePaddle(drop.x + 22);
+    game.update(1 / 120);
+    if (drop.bounces > 0) {
+      const index = drop.bounces - 1;
+      peaks[index] = Math.max(peaks[index], bounceY - drop.y);
+      if (lateralSpeeds.length === index) lateralSpeeds.push(Math.abs(drop.vx));
+    }
+    if (game.drops.length > 0) assert.equal(game.lives, LIVES - 1);
+  }
+  assert.equal(game.drops.length, 0);
+  assert.equal(game.lives, LIVES);
+  assert.equal(game.score, 30);
+  assert.deepEqual(bounces, [1, 2, 3]);
+  assert.deepEqual(peaks.map(Math.round), [116, 172, 225]);
+  assert.deepEqual(lateralSpeeds, [200, 178, 110]);
+  assert.deepEqual(catches.map(({ y, restored }) => ({ y, restored })), [{ y: bounceY, restored: true }]);
+});
+
+test('a heart reverses at either side wall and keeps drifting in that direction after its next bounce', () => {
+  for (const direction of [-1, 1]) {
+    const game = startGame();
+    Object.assign(game.balls[0], { vx: 0, vy: 0 });
+    const wall = direction < 0 ? DROP_RADIUS : game.width - DROP_RADIUS;
+    const catchY = game.paddleY - DROP_RADIUS;
+    const drop = { kind: 'heart', x: wall - direction * 0.5, y: catchY - 20, vx: direction * 200, vy: 210, bounces: 1 };
+    game.drops.push(drop);
+    game.movePaddle(wall);
+    game.update(1 / 120);
+    assert.equal(drop.vx, -direction * 200);
+    assert(Math.abs(drop.x - (wall - direction * (200 / 120 - 0.5))) < 0.001);
+
+    game.update(0.1);
+    assert.equal(drop.bounces, 2);
+    assert.equal(drop.vx, -direction * 178);
+    assert(drop.vy < 0);
+  }
+});
+
+test('a full or missed heart awards no additional life or points', () => {
+  const catches = [];
+  const game = new Game((event, payload) => { if (event === 'heart-catch') catches.push(payload.restored); });
+  launchGame(game);
+  Object.assign(game.balls[0], { vx: 0, vy: 0 });
+  const drop = { kind: 'heart', x: game.paddleX, y: PADDLE.y - DROP_RADIUS - 1, vx: 0, vy: 105, bounces: 3 };
+  game.drops.push(drop);
+  game.update(0.02);
+  assert.equal(game.drops.length, 0);
+  assert.equal(game.lives, LIVES);
+  assert.equal(game.score, 0);
+  assert.deepEqual(catches, [false]);
+
+  game.lives -= 1;
+  game.drops.push({ ...drop, x: game.paddleX + PADDLE.width });
+  game.update(0.7);
+  assert.equal(game.drops.length, 0);
+  assert.equal(game.lives, LIVES - 1);
+  assert.equal(game.score, 0);
+  assert.deepEqual(catches, [false]);
 });
 
 test('buff and nerf drops can be caught just after passing the paddle top', (context) => {

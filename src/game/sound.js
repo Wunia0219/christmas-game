@@ -12,6 +12,8 @@ const tones = {
   'barrier-hit': [300, 200, 0.09],
   shrink: [420, 240, 0.15],
   'extra-ball': [580, 1030, 0.15],
+  'heart-bounce': [490, 640, 0.09],
+  'heart-catch': [660, 990, 0.16],
   buff: [750, 1250, 0.18],
   guard: [380, 690, 0.12],
   clear: [430, 1050, 0.28],

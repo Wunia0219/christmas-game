@@ -3,7 +3,7 @@ import { Application, Container, Graphics } from 'pixi.js';
 import { BALL_RADIUS, BARRIER, CANNON, END_MESSAGES, GUARD, HEIGHT, PADDLE, TIME_BONUS_RATE, TNT, WIDTH } from './constants.js';
 import { Game } from './game.js';
 import { playLaunchSound, playSound } from './sound.js';
-import { assist, bonusBallColor, brickColor, drawBall, drawBrick, drawDrop, drawGiftSparkles, drawHardCrack, drawPaddleImpact, drawRail, drawShot, drawSpark, loadGameTextures, makeCannon, makePaddle } from './art.js';
+import { assist, bonusBallColor, brickColor, drawBall, drawBrick, drawDrop, drawGiftSparkles, drawHardCrack, drawPaddleImpact, drawRail, drawShot, drawSpark, heartClipPath, loadGameTextures, makeCannon, makePaddle } from './art.js';
 import { drawScore } from './score-art.js';
 import { makeScoreAwards, scoreAwardAt } from './score-awards.js';
 
@@ -25,14 +25,20 @@ const lives = byId('lives');
 const lifeLossFlash = byId('life-loss-flash');
 const announcement = byId('announcement');
 const hearts = [...lives.children];
+lives.style.setProperty('--heart-clip', heartClipPath);
 
-const blastDuration = 0.28;
-const shakeDuration = 0.18;
+const blastDuration = 280;
+const impactLead = 28;
+const impactFlashDuration = 80;
+const fieldShakeDuration = 140;
 const brickSparkDuration = 0.18;
 const shieldSparkDuration = 0.28;
 const hardFlashDuration = 0.14;
 const ballFlashDuration = 0.26;
 const paddleImpactDuration = 0.11;
+const heartPulseDuration = 340;
+const heartSquashDuration = 0.065;
+const heartSpinSpeed = 5;
 const multiballScoreLift = 34;
 const buffMessages = { wide: '球拍變長了！', guards: '底線有護盾了！', cannons: '雙側砲台啟動！' };
 const number = (value, digits) => String(value).padStart(digits, '0');
@@ -49,11 +55,15 @@ function expiryWarning(timeLeft) {
 
 const phaseMessages = { ready: '準備就緒', playing: '遊戲進行中', 'life-loss': '漏接' };
 
-function showScorePopup({ width, height }, points, x, y) {
+function showScorePopup(game, points, x, y) {
   const popup = document.createElement('canvas');
   popup.className = 'brick-score';
   popup.textContent = `+${points}`;
   drawScore(popup, popup.textContent, { color: '#fff2cf', outline: '#21190f' });
+  placeFieldPopup(popup, game, x, y);
+}
+
+function placeFieldPopup(popup, { width, height }, x, y) {
   popup.style.left = `${x / width * 100}%`;
   popup.style.top = `${y / height * 100}%`;
   popup.addEventListener('animationend', () => popup.remove(), { once: true });
@@ -113,7 +123,7 @@ export async function initGame({ onRunStart, onRunEnd }) {
   let durabilityFlashes = [];
   const ballFlashes = new Map();
   const giftDropStartedAt = new WeakMap();
-  let blastOffset = '';
+  let fieldShake;
   let scoringBlast = false;
   let paddleImpacts = [];
   let lifeLoss;
@@ -141,6 +151,14 @@ export async function initGame({ onRunStart, onRunEnd }) {
       startLifeLoss(payload.x);
       return;
     }
+    if (event === 'heart-bounce') {
+      announcement.textContent = `愛心第 ${payload.count} 次彈跳。`;
+      return;
+    }
+    if (event === 'heart-catch') {
+      startHeartCatch(payload);
+      return;
+    }
     if (event === 'buff') {
       announcement.textContent = buffMessages[payload];
       return;
@@ -149,7 +167,7 @@ export async function initGame({ onRunStart, onRunEnd }) {
     if (event === 'barrier-raise') announcement.textContent = '磚塊下方出現擋板。';
     if (event === 'tnt-explode') {
       scoringBlast = true;
-      blasts.push({ ...payload, life: blastDuration });
+      startBlast(payload);
       return;
     }
     if (event === 'tnt-score') {
@@ -202,13 +220,63 @@ export async function initGame({ onRunStart, onRunEnd }) {
   let pointerX;
   let gesture;
 
+  function startBlast({ brick, x, y }) {
+    const startedAt = performance.now();
+    let impact;
+    if (!reducedMotion.matches) {
+      impact = bricks.addChild(drawBrick(brick, textures));
+      impact.pivot.set(brick.width / 2, brick.height / 2);
+      impact.position.set(x, y);
+    }
+    blasts.push({ x, y, startedAt, impact });
+    startFieldShake('blast', x < game.width / 2 ? 1 : -1, startedAt);
+  }
+
+  function clearBlasts() {
+    for (const { impact } of blasts) impact?.destroy();
+    blasts = [];
+  }
+
+  function startFieldShake(kind, direction, startedAt) {
+    if (reducedMotion.matches) return;
+    if (kind === 'blast' && fieldShake?.kind === 'blast'
+      && startedAt - fieldShake.startedAt < impactLead + fieldShakeDuration) return;
+    fieldShake = { kind, direction, startedAt };
+    field.style.removeProperty('--field-shake-offset');
+  }
+
+  function clearFieldShake() {
+    fieldShake = undefined;
+    field.style.removeProperty('--field-shake-offset');
+  }
+
+  function renderFieldShake(now) {
+    if (!fieldShake) return;
+    const { kind, direction, startedAt } = fieldShake;
+    const progress = (now - startedAt - impactLead) / fieldShakeDuration;
+    if (progress >= 1 || reducedMotion.matches) {
+      clearFieldShake();
+      return;
+    }
+    if (progress < 0) return;
+
+    const decay = (1 - progress) ** 2;
+    const x = direction * 0.34 * Math.cos(progress * Math.PI * 4) * decay;
+    const y = 0.54 * Math.cos(progress * Math.PI * (kind === 'blast' ? 3 : 2)) * decay;
+    field.style.setProperty('--field-shake-offset',
+      `calc(${x.toFixed(3)} * min(1cqw, 8px)) calc(${y.toFixed(3)} * min(1cqw, 8px))`);
+  }
+
   function startLifeLoss(x) {
     const reduced = reducedMotion.matches;
     const duration = reduced ? 0.17 : 0.28;
-    lifeLoss = { duration, remaining: duration };
-    lifeLossFlash.style.left = `${x / game.width * 100}%`;
+    const startedAt = performance.now();
+    const exitRatio = x / game.width;
+    lifeLoss = { duration, remaining: duration, startedAt, exitRatio };
+    lifeLossFlash.style.left = `${exitRatio * 100}%`;
     lifeLossFlash.style.opacity = '1';
     lifeLossFlash.hidden = false;
+    startFieldShake('miss', 0, startedAt);
 
     heartPulse?.cancel();
     const frames = reduced
@@ -219,6 +287,26 @@ export async function initGame({ onRunStart, onRunEnd }) {
           { transform: 'scale(1)', backgroundColor: 'var(--empty-heart)' },
         ];
     heartPulse = hearts[game.lives].animate(frames, { duration: duration * 1000, easing: 'ease-out' });
+  }
+
+  function startHeartCatch({ y, restored }) {
+    const reduced = reducedMotion.matches;
+    if (!restored) {
+      const popup = document.createElement('span');
+      popup.className = 'brick-score heart-pickup';
+      popup.textContent = '愛心已滿';
+      placeFieldPopup(popup, game, game.paddleX, y - 34);
+      announcement.textContent = '愛心已滿。';
+      return;
+    }
+
+    announcement.textContent = `補回一條命，剩下 ${game.lives} 條命。`;
+    heartPulse?.cancel();
+    const frames = reduced
+      ? [{ backgroundColor: '#ffd0be' }, { backgroundColor: 'var(--heart-full)' }]
+      : [{ transform: 'scale(1)' }, { transform: 'scale(1.24)', backgroundColor: '#ffd0be', offset: 0.28 },
+          { transform: 'scale(1)', backgroundColor: 'var(--heart-full)' }];
+    heartPulse = hearts[game.lives - 1].animate(frames, { duration: heartPulseDuration, easing: 'ease-out' });
   }
 
   function updateLifeLoss(seconds) {
@@ -234,6 +322,12 @@ export async function initGame({ onRunStart, onRunEnd }) {
   function hideLifeLoss() {
     lifeLoss = undefined;
     lifeLossFlash.hidden = true;
+    if (game.phase === 'lost') finishEndPresentation();
+  }
+
+  function finishEndPresentation() {
+    finishPresentation?.();
+    finishPresentation = undefined;
   }
 
   function pulseScore() {
@@ -256,15 +350,16 @@ export async function initGame({ onRunStart, onRunEnd }) {
     }
     let levelChanged = false;
     if (displayedBricks !== game.bricks) {
+      clearBlasts();
       for (const old of bricks.removeChildren()) old.destroy();
       brickViews = new Map(game.bricks.map((brick) => [brick, bricks.addChild(drawBrick(brick, textures))]));
       tntBricks = game.bricks.filter((brick) => brick.kind === 'tnt');
       sparks = [];
-      blasts = [];
       durabilityFlashes = [];
       ballFlashes.clear();
       paddleImpacts.length = 0;
       hideLifeLoss();
+      clearFieldShake();
       heartPulse?.cancel();
       scorePopups.replaceChildren();
       displayedBricks = game.bricks;
@@ -307,7 +402,9 @@ export async function initGame({ onRunStart, onRunEnd }) {
     const settling = Object.hasOwn(END_MESSAGES, game.phase);
     if (settling && !reportedRunEnd) {
       reportedRunEnd = true;
-      const presentationReady = clearing ? new Promise((resolve) => { finishPresentation = resolve; }) : undefined;
+      const presentationReady = clearing || lifeLoss
+        ? new Promise((resolve) => { finishPresentation = resolve; })
+        : undefined;
       onRunEnd({ phase: game.phase, score: game.score, presentationReady });
     }
     const phase = lifeLoss ? 'life-loss' : game.phase;
@@ -401,14 +498,18 @@ export async function initGame({ onRunStart, onRunEnd }) {
     dropSparkles.clear();
     powerUps.clear();
     for (const { x, y } of game.shots) drawShot(powerUps, x, y);
+    const reduced = reducedMotion.matches;
     for (const drop of game.drops) {
       const { x, y, kind = 'buff' } = drop;
       if (kind === 'buff') {
         const startedAt = giftDropStartedAt.get(drop) ?? game.playTime;
         giftDropStartedAt.set(drop, startedAt);
-        drawGiftSparkles(dropSparkles, x, y, game.playTime - startedAt, reducedMotion.matches);
+        drawGiftSparkles(dropSparkles, x, y, game.playTime - startedAt, reduced);
       }
-      drawDrop(powerUps, x, y, kind);
+      const airborneTime = drop.bouncedAt !== undefined && !reduced ? game.playTime - drop.bouncedAt : null;
+      const compression = airborneTime === null ? 0 : Math.max(0, 1 - airborneTime / heartSquashDuration);
+      const rotation = airborneTime === null ? 0 : Math.max(0, airborneTime - heartSquashDuration) * heartSpinSpeed;
+      drawDrop(powerUps, x, y, kind, compression, rotation);
     }
     const guardWarning = expiryWarning(game.effectTimeLeft('guards'));
     for (const { x } of game.guards) {
@@ -420,36 +521,44 @@ export async function initGame({ onRunStart, onRunEnd }) {
     }
   }
 
-  function renderBrickEffects(seconds) {
-    const reduced = reducedMotion.matches;
-    particles.clear();
+  function renderBlasts(now, reduced) {
+    blasts = blasts.filter((blast) => {
+      const { x, y, impact, startedAt } = blast;
+      const age = now - startedAt;
+      const impactFade = 1 - age / impactFlashDuration;
+      if (impact) {
+        if (reduced || impactFade <= 0) {
+          impact.destroy();
+          blast.impact = undefined;
+        } else {
+          impact.scale.set(1 + 0.14 * impactFade, 1 - 0.3 * impactFade);
+          impact.alpha = impactFade;
+          drawSpark(particles, x, y, 10 + 5 * (1 - impactFade), 0xffebae, impactFade);
+        }
+      }
 
-    for (const blast of blasts) {
-      blast.life -= seconds;
-      if (blast.life <= 0) continue;
-      const fade = blast.life / blastDuration;
-      const radius = reduced ? TNT.radius : TNT.radius * (1 - 0.55 * fade);
-      particles.circle(blast.x, blast.y, radius)
+      if (age >= blastDuration) return false;
+      const waveDelay = reduced ? 0 : impactLead;
+      if (age < waveDelay) return true;
+      const fade = (blastDuration - age) / (blastDuration - waveDelay);
+      const radius = reduced ? TNT.radius : TNT.radius * (1 - 0.57 * fade ** 2);
+      particles.circle(x, y, radius)
         .fill({ color: 0xff985a, alpha: 0.22 * fade })
         .stroke({ color: 0xffdf95, width: 3, alpha: fade });
-    }
-    blasts = blasts.filter(({ life }) => life > 0);
+      return true;
+    });
+  }
 
-    let offset = '';
-    const latestBlast = blasts.at(-1);
-    if (latestBlast && !reduced) {
-      const progress = (blastDuration - latestBlast.life) / shakeDuration;
-      if (progress < 1) {
-        const decay = (1 - progress) ** 2;
-        const x = Math.cos(progress * Math.PI * 5) * decay * 0.55;
-        const y = Math.sin(progress * Math.PI * 5) * decay * 0.5;
-        offset = `${x.toFixed(3)}% ${y.toFixed(3)}%`;
+  function renderBrickEffects(seconds, now = performance.now()) {
+    const reduced = reducedMotion.matches;
+    particles.clear();
+    renderBlasts(now, reduced);
+    if (lifeLoss && !reduced) {
+      const fade = 1 - (now - lifeLoss.startedAt) / impactFlashDuration;
+      if (fade > 0) {
+        const radius = 6 + 5 * (1 - fade);
+        drawSpark(particles, lifeLoss.exitRatio * game.width, game.height - BALL_RADIUS, radius, 0xffb3a0, fade);
       }
-    }
-    if (offset !== blastOffset) {
-      if (offset) field.style.setProperty('--blast-offset', offset);
-      else field.style.removeProperty('--blast-offset');
-      blastOffset = offset;
     }
 
     for (const flash of durabilityFlashes) {
@@ -507,8 +616,7 @@ export async function initGame({ onRunStart, onRunEnd }) {
           game.action();
           phaseStartedAt = performance.now();
         } else {
-          finishPresentation?.();
-          finishPresentation = undefined;
+          finishEndPresentation();
         }
       }
     } else {
@@ -516,7 +624,9 @@ export async function initGame({ onRunStart, onRunEnd }) {
     }
     syncHud();
     renderPlayfield();
-    renderBrickEffects(seconds);
+    const now = performance.now();
+    renderBrickEffects(seconds, now);
+    renderFieldShake(now);
   });
 
   window.addEventListener('keydown', (event) => {
@@ -610,7 +720,8 @@ export async function initGame({ onRunStart, onRunEnd }) {
         for (const [brick, view] of brickViews) drawBrick(brick, textures, view);
       }
       sparks = [];
-      blasts = [];
+      clearBlasts();
+      clearFieldShake();
       paddleImpacts.length = 0;
       scorePopups.replaceChildren();
       pointerX = undefined;
@@ -625,9 +736,10 @@ export async function initGame({ onRunStart, onRunEnd }) {
   return {
     setActive(active) {
       clearMovement();
-      finishPresentation?.();
-      finishPresentation = undefined;
+      finishEndPresentation();
       if (!active) {
+        clearBlasts();
+        clearFieldShake();
         app.stop();
         return;
       }

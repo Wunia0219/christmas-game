@@ -152,13 +152,19 @@ function shuffle(items) {
 
 function placeSpecialBricks(slots, specials) {
   const candidates = shuffle(slots.filter(({ standardOnly }) => !standardOnly));
-  const selected = new Set();
+  const middleY = (slots[0].y + slots.at(-1).y) / 2;
+  const heartSlot = candidates.find((slot) => {
+    const centerX = slot.x + slot.width / 2;
+    return slot.y >= middleY && !slots.some((other) =>
+      other.y > slot.y && centerX >= other.x && centerX <= other.x + other.width);
+  }) ?? slots.findLast(({ standardOnly }) => !standardOnly);
+  const selected = new Set([heartSlot]);
   const paired = new Set();
 
   // 先放單顆特殊磚，再允許相鄰兩顆。
   for (const maxNeighbors of [0, 1]) {
     for (const slot of candidates) {
-      if (selected.size === specials.length) break;
+      if (selected.size === specials.length + 1) break;
       if (selected.has(slot)) continue;
       const neighbors = [...selected].filter((other) => areBrickNeighbors(slot, other, 1));
       if (neighbors.length > maxNeighbors || neighbors.some((other) => paired.has(other))) continue;
@@ -168,8 +174,11 @@ function placeSpecialBricks(slots, specials) {
   }
 
   // 密集關卡仍優先滿足特殊磚數量。
-  const placements = [...selected, ...candidates.filter((slot) => !selected.has(slot))];
-  return new Map(shuffle([...specials]).map((code, index) => [placements[index], BRICK_KINDS[code]]));
+  const placements = [...selected].filter((slot) => slot !== heartSlot)
+    .concat(candidates.filter((slot) => !selected.has(slot)));
+  const kinds = new Map(shuffle([...specials]).map((code, index) => [placements[index], BRICK_KINDS[code]]));
+  kinds.set(heartSlot, 'heart');
+  return kinds;
 }
 
 export function makeBricks(level, widthScale) {

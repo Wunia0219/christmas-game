@@ -29,6 +29,13 @@ const pine = 0x236047;
 export const bonusBallColor = 0xffb36b;
 // 色調會與球貼圖的暖白底色相乘。
 const bonusBallTint = 0xffc075;
+const heartOutline = [
+  [0, 13], [12, 13], [12, 0], [38, 0], [38, 13], [62, 13], [62, 0], [88, 0],
+  [88, 13], [100, 13], [100, 48], [88, 48], [88, 61], [75, 61], [75, 74],
+  [62, 74], [62, 87], [50, 100], [38, 87], [38, 74], [25, 74], [25, 61],
+  [12, 61], [12, 48], [0, 48],
+];
+export const heartClipPath = `polygon(${heartOutline.map(([x, y]) => `${x}% ${y}%`).join(', ')})`;
 
 const paddlePalette = { face: 0xba4d53, edge: 0xd99279, shadow: burgundy };
 const hollyPalette = { d: 0x263e31, g: 0x718b51, l: 0xb2c978, s: 0x426248, r: 0x6f2136, b: 0xd55b64, h: 0xf5a090 };
@@ -235,6 +242,10 @@ function drawBrickFace(graphic, brick, textures) {
     drawBomb(graphic, width / 2, height / 2, 2 / 3);
     return;
   }
+  if (kind === 'heart') {
+    drawHeart(graphic, width / 2, height / 2, 17);
+    return;
+  }
 
   const buffMark = textures[SPRITE_TEXTURES.buffMark];
   if (kind === 'buff' && buffMark) {
@@ -297,7 +308,33 @@ function drawBomb(graphic, x, y, scale = 1) {
   graphic.restore();
 }
 
-export function drawDrop(graphic, x, y, kind) {
+export function drawHeart(graphic, x, y, width, alpha = 1) {
+  const height = width * 7 / 8;
+  const left = x - width / 2;
+  const top = y - height / 2;
+  const outline = heartOutline.flatMap(([column, row]) => [left + width * column / 100, top + height * row / 100]);
+  graphic.poly(outline).fill({ color: 0xf5786d, alpha })
+    .stroke({ color: 0x521e28, width: 1, alpha })
+    .rect(left + width / 8, top + height / 7, width / 4, height / 7).fill({ color: 0xffb19a, alpha });
+}
+
+export function drawDrop(graphic, x, y, kind, compression = 0, rotation = 0) {
+  if (kind === 'heart') {
+    if (compression > 0) {
+      graphic.save().setTransform(1 + 0.18 * compression, 0, 0, 1 - 0.42 * compression, x, y + DROP_RADIUS);
+      drawHeart(graphic, 0, -DROP_RADIUS, DROP_RADIUS * 2);
+      graphic.restore();
+    } else if (rotation !== 0) {
+      const cos = Math.cos(rotation);
+      const sin = Math.sin(rotation);
+      graphic.save().setTransform(cos, sin, -sin, cos, x, y);
+      drawHeart(graphic, 0, 0, DROP_RADIUS * 2);
+      graphic.restore();
+    } else {
+      drawHeart(graphic, x, y, DROP_RADIUS * 2);
+    }
+    return;
+  }
   if (kind === 'shrink') {
     drawBomb(graphic, x, y);
     return;

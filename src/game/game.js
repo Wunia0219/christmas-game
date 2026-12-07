@@ -1,4 +1,4 @@
-import { BALL_RADIUS, BARRIER, BUFFS, BUFF_DURATION, CANNON, DROP_RADIUS, GUARD, HEIGHT, LAUNCH_COUNTDOWN_SECONDS, LIVES, PADDLE, ROUND_SECONDS, SHRINK_DURATION, TIME_BONUS_RATE, TNT, WIDTH } from './constants.js';
+import { BALL_RADIUS, BARRIER, BUFFS, BUFF_DURATION, CANNON, DROP_RADIUS, GUARD, HEART, HEIGHT, LAUNCH_COUNTDOWN_SECONDS, LIVES, PADDLE, ROUND_SECONDS, SHRINK_DURATION, TIME_BONUS_RATE, TNT, WIDTH } from './constants.js';
 import { areBrickNeighbors, layouts, LEVELS, makeBricks } from './levels.js';
 
 const INITIAL_SPEED = 365;
@@ -86,6 +86,7 @@ export class Game {
     }
     for (const drop of this.drops) {
       drop.x *= widthRatio;
+      if (drop.kind === 'heart') drop.x = clamp(drop.x, DROP_RADIUS, width - DROP_RADIUS);
       drop.y = moveY(drop.y);
     }
     for (const shot of this.shots) {
@@ -431,7 +432,7 @@ export class Game {
       const x = brick.x + brick.width / 2;
       const y = brick.y + brick.height / 2;
       const scoreBeforeBlast = this.score;
-      this.onEvent('tnt-explode', { x, y });
+      this.onEvent('tnt-explode', { brick, x, y });
       this.destroyBrick(brick);
 
       for (const target of this.bricks) {
@@ -451,6 +452,10 @@ export class Game {
   updateDrops(seconds, paddleStartX, paddleVelocity) {
     for (let index = this.drops.length - 1; index >= 0; index -= 1) {
       const drop = this.drops[index];
+      if (drop.kind === 'heart') {
+        if (this.updateHeartDrop(drop, seconds, paddleStartX, paddleVelocity)) this.drops.splice(index, 1);
+        continue;
+      }
       const falling = { x: drop.x, y: drop.y, vx: 0, vy: DROP_SPEED };
       const time = paddleContactTime(falling, paddleStartX, this.paddleY, paddleVelocity, this.paddleWidth, DROP_RADIUS);
       drop.y += DROP_SPEED * seconds;
@@ -466,6 +471,64 @@ export class Game {
         this.drops.splice(index, 1);
       }
     }
+  }
+
+  updateHeartDrop(drop, seconds, paddleStartX, paddleVelocity) {
+    let remaining = seconds;
+    let paddleX = paddleStartX;
+    while (remaining > 0) {
+      const { x, y, vx, vy, bounces } = drop;
+      const wallX = vx < 0 ? DROP_RADIUS : this.width - DROP_RADIUS;
+      const wallTime = vx === 0 ? Infinity : Math.max(0, (wallX - x) / vx);
+      const step = Math.min(remaining, wallTime);
+      const nextVy = bounces === 0
+        ? Math.min(HEART.fallSpeed, vy + HEART.popGravity * step)
+        : vy + HEART.reboundGravity * step;
+      const verticalSpeed = (vy + nextVy) / 2;
+      const contact = step > 0 && verticalSpeed > 0
+        ? paddleContactTime({ x, y, vx, vy: verticalSpeed }, paddleX, this.paddleY, paddleVelocity, this.paddleWidth, DROP_RADIUS)
+        : null;
+
+      if (contact !== null && contact <= step) {
+        const contactX = x + vx * contact;
+        const contactY = this.paddleY - DROP_RADIUS;
+        const rebound = HEART.rebounds[bounces];
+        if (!rebound) {
+          const restored = this.lives < LIVES;
+          if (restored) this.lives += 1;
+          this.onEvent('heart-catch', { x: contactX, y: contactY, restored });
+          return true;
+        }
+
+        remaining -= contact;
+        paddleX += paddleVelocity * contact;
+        const intoCourt = contactX < this.width / 2 ? 1 : -1;
+        const direction = Math.sign(vx) || Math.sign(contactX - paddleX) || intoCourt;
+        Object.assign(drop, {
+          x: contactX,
+          y: contactY,
+          vx: direction * rebound.lateralSpeed,
+          vy: -rebound.riseSpeed,
+          bounces: bounces + 1,
+          bouncedAt: this.playTime - remaining,
+        });
+        this.onEvent('heart-bounce', { count: drop.bounces });
+        continue;
+      }
+
+      if (wallTime <= remaining) {
+        drop.x = wallX;
+        drop.vx = -vx;
+      } else {
+        drop.x = x + vx * step;
+      }
+      drop.y = y + verticalSpeed * step;
+      drop.vy = nextVy;
+      remaining -= step;
+      paddleX += paddleVelocity * step;
+    }
+
+    return drop.y > this.height + DROP_RADIUS;
   }
 
   activateBuff(kind) {
@@ -603,8 +666,10 @@ export class Game {
       this.onEvent('extra-ball', brick, spawnedBalls);
       return;
     }
-    if (brick.kind === 'buff' || brick.kind === 'shrink') {
-      this.drops.push({ x: brick.x + brick.width / 2, y: brick.y + brick.height / 2, kind: brick.kind });
+    if (brick.kind === 'buff' || brick.kind === 'shrink' || brick.kind === 'heart') {
+      const drop = { x: brick.x + brick.width / 2, y: brick.y + brick.height / 2, kind: brick.kind };
+      if (brick.kind === 'heart') Object.assign(drop, { vx: 0, vy: -HEART.popSpeed, bounces: 0 });
+      this.drops.push(drop);
     }
     if (brick.kind === 'shield') this.shieldAdjacentBricks(brick);
     if (brick.kind === 'barrier') {
