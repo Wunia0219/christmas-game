@@ -53,13 +53,15 @@ export async function activityResponse(request, env, store = firestore(env), ver
   }
   const expected = request.headers.get('X-Activity-Session') ?? data.session;
   const isPlayerData = !adminPath && path !== '/api/status' && path !== '/api/unlock';
-  const playerAuthorized = state => state.session && state.session === expected && state.binding?.device === device;
+  const playerAuthorized = state => device && state.binding?.device === device &&
+    ((state.session && state.session === expected) ||
+      (path === '/api/settle' && method === 'POST' && state.recoverySession && state.recoverySession === expected));
   for (let attempt = 0; attempt < 5; attempt++) {
     let { state, version, game } = await store.read(readingDatabase);
     if (isPlayerData && !playerAuthorized(state)) {
       return reply(403, { error: '請使用指定的現場裝置遊玩。' });
     }
-    const includeGame = !readingDatabase && Boolean(state.session && (isPlayerData || adminPath || state.closing));
+    const includeGame = !readingDatabase && Boolean((state.session || state.recoverySession) && (isPlayerData || adminPath || state.closing));
     if (includeGame) ({ state, version, game } = await store.read(true));
     const activity = createActivity(Date.now, state, value => mac('password', value), {
       game, environment: env.ACTIVITY_ENVIRONMENT, playerKey: phone => mac('player', phone).toString('hex'),

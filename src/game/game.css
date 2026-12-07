@@ -76,7 +76,7 @@
 }
 .timer-trigger:enabled { cursor: pointer; }
 .time-number canvas, .score-number canvas { display: block; width: 100%; height: auto; image-rendering: pixelated; }
-.timer-trigger:enabled:active canvas, .deck-brand:active img { transform: translateY(1px); }
+.timer-trigger:enabled:active canvas { transform: translateY(1px); }
 
 .button {
   display: inline-flex;
@@ -292,6 +292,9 @@
 }
 .deck-brand { min-height: 44px; text-decoration: none; }
 .deck-brand .organization-logo { clip-path: circle(45%); }
+
+/* 重整後只恢復結算，尚未初始化的時間、分數與生命不應顯示。 */
+#game-view[data-restoring] :is(.arcade-hud, .time-number) { visibility: hidden; }
 
 .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 

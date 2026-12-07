@@ -1,5 +1,6 @@
 import { reducedMotion } from './shared/motion.js';
 import { activityRequest, session } from './activity/client.js';
+import { saveFinished, findFinished, forgetFinished, waitToReconnect } from './activity/pending-score.js';
 import { bindFullscreen } from './shared/fullscreen.js';
 import { createHeaderDeer } from './game/header-deer.js';
 import { openEntryIntro } from './intro/intro.js';
@@ -14,15 +15,14 @@ const gameView = document.getElementById('game-view');
 const headerDeer = createHeaderDeer(document.getElementById('header-deer'), gameView.querySelector('.organizations .organization-logo'));
 const field = document.getElementById('field');
 const enterGame = document.getElementById('enter-game');
-const returnToLobby = document.getElementById('return-to-lobby');
+const lobbyPath = new URL('./', enterGame.href).pathname;
 const gameAnnouncement = document.getElementById('announcement');
 const gamePath = new URL(enterGame.href).pathname;
 const lobbyVolume = 0.28;
 const gameMusic = './assets/music/8-ringing_of_bells.mp3';
 const activityError = document.getElementById('activity-error');
 const retry = document.getElementById('settlement-retry');
-const retryButton = retry.querySelector('button');
-// 送分尚未確認，Esc 不應移除本局唯一的重試入口。
+// 等候期間會自動重送，不需要玩家操作。
 retry.addEventListener('cancel', (event) => event.preventDefault());
 
 bindFullscreen(document.getElementById('lobby-fullscreen'), {
@@ -44,18 +44,12 @@ let starting = false;
 // 重新整理遊戲網址時回大廳。
 if (history.state?.enteredGameFromLobby) history.replaceState(null, '');
 
-function recordPlay() {
-  if (!activeRun || activeRun.preview) return;
-  void activityRequest('launch', { id: activeRun.id }).catch((error) => { gameAnnouncement.textContent = error.message; });
-}
-
 function leaveRun() {
   if (!activeRun) return;
   if (retry.open) retry.close();
-  retryButton.onclick = null;
   clearInterval(activeRun.heartbeat);
   activeRun.settlement?.abort();
-  if (!activeRun.result) {
+  if (!activeRun.finished && !activeRun.result) {
     navigator.sendBeacon('/api/leave', JSON.stringify({ id: activeRun.id, session }));
   }
   activeRun = undefined;
@@ -69,36 +63,51 @@ export async function isClosingAfterSettlement() {
   return run === activeRun && result?.activityClosed === true;
 }
 
+export function hasRecoveringRun() { return Boolean(activeRun); }
+
+function showPending(saved) {
+  retry.querySelector('p').textContent = saved ? '成績已暫存，連線後會自動送出。' : '等待連線送分，請保留此頁。';
+  if (!retry.open) retry.showModal();
+}
+
 async function settleRun({ phase, score, presentationReady }) {
   const run = activeRun;
   if (!run || run.settlement) return;
   run.settlement = new AbortController();
   const { signal } = run.settlement;
-  let result;
-  try {
-    run.settlementRequest = activityRequest('settle', { id: run.id, score });
-    result = await run.settlementRequest;
-  } catch (error) {
-    await presentationReady;
-    if (signal.aborted) return;
-    run.settlement = undefined;
-    retry.querySelector('p').textContent = '還沒確認這局的成績。' + error.message;
-    retryButton.onclick = () => {
-      retryButton.onclick = null;
-      retry.close();
-      if (activeRun === run) void settleRun({ phase, score });
-    };
-    retry.showModal();
-    return;
+  run.finished = true;
+  const saved = saveFinished({ id: run.id, session, phase, score });
+  let result, delay = 1500;
+  while (!signal.aborted) {
+    try {
+      run.settlementRequest = activityRequest('settle', { id: run.id, score }, { redirectOnInvalidSession: false });
+      result = await run.settlementRequest;
+      break;
+    } catch (error) {
+      await presentationReady;
+      if (signal.aborted) return;
+      if ([400, 403, 410].includes(error.status)) {
+        forgetFinished(run.id);
+        run.returnAfterSettlement = true;
+        activityError.textContent = error.message;
+        goToLobby();
+        return;
+      }
+      showPending(saved);
+      await waitToReconnect(delay, signal);
+      delay = Math.min(15000, delay * 2);
+    }
   }
-  lobbyRankings.notify();
   if (signal.aborted) return;
+  if (retry.open) retry.close();
+  lobbyRankings.notify();
   run.result = result;
   clearInterval(run.heartbeat);
   await presentationReady;
   if (signal.aborted) return;
   await showSettlement(result, phase, signal, () => fadeBackgroundMusic(0));
   if (signal.aborted) return;
+  forgetFinished(run.id);
   if (result.activityClosed) {
     location.replace('/');
   } else {
@@ -109,7 +118,7 @@ async function settleRun({ phase, score, presentationReady }) {
 
 function loadGame() {
   gameLoading ??= import('./game/view.js')
-    .then(({ initGame }) => initGame({ onRunStart: recordPlay, onRunEnd: settleRun }))
+    .then(({ initGame }) => initGame({ onRunEnd: settleRun }))
     .then((controller) => {
       gameController = controller;
       if (showingGame) gameController.setActive(true);
@@ -128,7 +137,7 @@ function loadGame() {
 
 function showCurrentView({ startingGame = false } = {}) {
   if (location.pathname === gamePath && !showingGame && !startingGame) {
-    history.replaceState(null, '', returnToLobby.href);
+    history.replaceState(null, '', lobbyPath);
   }
   const inGame = location.pathname === gamePath;
   if (inGame === showingGame) return;
@@ -145,8 +154,9 @@ function showCurrentView({ startingGame = false } = {}) {
   window.scrollTo(0, 0);
 
   if (inGame) {
-    gameController?.setActive(true);
+    if (!activeRun?.finished) gameController?.setActive(true);
   } else {
+    delete gameView.dataset.restoring;
     const fadeIn = activeRun?.returnAfterSettlement;
     const settledRows = fadeIn && activeRun.result?.rankings;
     leaveRun();
@@ -169,13 +179,13 @@ function closeEntryIntro() {
 
 async function startGame() {
   if (starting || entry || showingGame) return;
+  if (!navigator.onLine) { activityError.textContent = '請連線後再開始遊戲。'; return; }
   const phone = getPlayerPhone();
   if (!phone) {
     openPhoneDialog(startGame);
     return;
   }
 
-  const preview = new URLSearchParams(location.search).get('intro') === 'preview';
   const playChime = prepareEntryChime();
   activityError.textContent = '';
   starting = true;
@@ -187,9 +197,9 @@ async function startGame() {
     return;
   } finally { starting = false; }
   const { id, totalPlays } = opened;
-  activeRun = { id, phone, preview, heartbeat: setInterval(() => {
+  activeRun = { id, heartbeat: setInterval(() => {
     void activityRequest('heartbeat', { id }, { redirectOnInvalidSession: false })
-      .catch((error) => { gameAnnouncement.textContent = error.message; });
+      .catch(() => {}); // 裝置與活動狀態由入口檢查，遊戲中不顯示連線訊息。
   }, 15000) };
   lobby.inert = true;
   gameView.inert = true;
@@ -220,7 +230,7 @@ function goToLobby() {
     }
     return;
   }
-  history.pushState(null, '', returnToLobby.href);
+  history.replaceState(null, '', lobbyPath);
   revealLobby();
 }
 
@@ -255,14 +265,16 @@ async function revealLobby() {
 function navigate(event) {
   if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
   event.preventDefault();
-  if (event.currentTarget === enterGame) startGame();
-  else goToLobby();
+  void startGame();
 }
 
 enterGame.addEventListener('click', navigate);
-returnToLobby.addEventListener('click', navigate);
 window.addEventListener('popstate', () => {
   returningToLobby = false;
+  if (activeRun?.finished && !activeRun.returnAfterSettlement && location.pathname !== gamePath) {
+    history.pushState({ enteredGameFromLobby: true }, '', gamePath);
+    return;
+  }
   if (entry) {
     closeEntryIntro();
     if (!showingGame) {
@@ -274,4 +286,13 @@ window.addEventListener('popstate', () => {
   }
   revealLobby();
 });
-showCurrentView();
+const pending = findFinished(session);
+if (pending) {
+  activeRun = { id: pending.id, finished: true };
+  gameView.dataset.restoring = '';
+  history.replaceState(null, '', gamePath);
+  showCurrentView({ startingGame: true });
+  document.getElementById('overlay').hidden = true;
+  showPending(true);
+  void settleRun(pending);
+} else showCurrentView();

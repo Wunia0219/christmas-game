@@ -69,7 +69,7 @@ test('new local activities count only registered players and actual plays', () =
   admin('open');
   assert.deepEqual(play('rankings'), [200, []]);
   assert.equal(play('register', { phone: '0900000085', name: '小麋鹿' })[1].rankings.length, 1);
-  assert.equal(play('start', { phone: '0900000085' })[1].totalPlays, 1);
+  assert.equal(play('start', { phone: '0900000085' })[1].totalPlays, 0);
 });
 
 test('new player names screen common Taiwanese profanity without rejecting ordinary names', () => {
@@ -227,6 +227,81 @@ test('late background requests and settlement retries keep the score and play co
   assert.deepEqual(play('launch', { id: first.id }), [200, {}]);
   assert.deepEqual(play('settle', { id: first.id, score: 120 }), [200, result]);
   assert.equal(play('start', { phone })[1].totalPlays, first.totalPlays + 1);
+});
+
+test('lost heartbeat releases the active slot but a finished score can still settle once', () => {
+  let now = 0;
+  const { admin, play } = fixture(() => now);
+  admin('open');
+  const phone = '0900000064';
+  play('register', { phone, name: '雪鹿' });
+  const { id } = play('start', { phone })[1];
+  play('launch', { id });
+  now = 125000;
+  assert.equal(admin('open')[1].active, 0);
+  assert.equal(play('settle', { id, score: 600 })[1].current.score, 600);
+  now += 100000;
+  assert.equal(play('settle', { id, score: 600 })[1].current.score, 600);
+  assert.equal(play('start', { phone })[1].totalPlays, 1);
+});
+
+test('only a first positive settlement counts, including after offline recovery', () => {
+  let now = 0;
+  const { admin, play } = fixture(() => now);
+  const phone = '0900000066';
+  admin('open');
+  play('register', { phone, name: '計次雪人' });
+  const count = () => play('admin/data')[1].totalPlays;
+  const start = () => play('start', { phone })[1].id;
+  const abandoned = start();
+  play('launch', { id: abandoned });
+  play('leave', { id: abandoned });
+  assert.equal(count(), 0);
+  const zero = start();
+  play('settle', { id: zero, score: 0 });
+  play('settle', { id: zero, score: 0 });
+  assert.equal(count(), 0);
+  const scored = start();
+  now += 125_000;
+  assert.equal(count(), 0);
+  assert.equal(play('settle', { id: scored, score: 480 })[1].current.score, 480);
+  assert.equal(count(), 1);
+  play('settle', { id: scored, score: 480 });
+  assert.equal(count(), 1);
+  assert.equal(play('start', { phone })[1].totalPlays, 1);
+});
+
+test('scheduled closure permits only recovery of the old round and a new session revokes it', () => {
+  let now = 0;
+  const { status, admin, play } = fixture(() => now);
+  const previous = admin('open')[1].session, phone = '0900000064';
+  play('register', { phone, name: '雪鹿' });
+  const { id } = play('start', { phone })[1];
+  admin('finish');
+  now = 121000;
+  assert.equal(status().session, null);
+  assert.equal(play('rankings', undefined, previous)[0], 403);
+  const post = () => play('settle', { id, score: 450 }, previous);
+  assert.equal(post()[1].activityClosed, true);
+  assert.equal(post()[1].current.score, 450);
+  admin('open');
+  assert.equal(post()[0], 403);
+  assert.equal(play('settle', { id, score: 450 })[0], 410);
+});
+
+test('abandoned, expired and explicitly voided rounds cannot be recovered', () => {
+  let now = 0;
+  const { admin, play } = fixture(() => now);
+  const first = admin('open')[1].session, phone = '0900000064';
+  play('register', { phone, name: '雪鹿' });
+  const start = () => play('start', { phone })[1].id;
+  let id = start();
+  play('leave', { id });
+  assert.equal(play('settle', { id, score: 90 })[0], 410);
+  id = start(); now += 30 * 60000 + 1;
+  assert.equal(play('settle', { id, score: 90 })[0], 410);
+  id = start(); admin('force');
+  assert.equal(play('settle', { id, score: 90 }, first)[0], 403);
 });
 
 test('activity rankings use settlement order for equal scores, even within the same millisecond', () => {

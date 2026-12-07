@@ -90,7 +90,7 @@ function burstShield(sparks, brick) {
   }
 }
 
-export async function initGame({ onRunStart, onRunEnd }) {
+export async function initGame({ onRunEnd }) {
   const app = new Application();
   await app.init({
     width: WIDTH,
@@ -137,7 +137,6 @@ export async function initGame({ onRunStart, onRunEnd }) {
   const game = new Game((event, payload, spawnedBalls) => {
     if (event === 'launch') {
       phaseStartedAt = performance.now();
-      if (payload.firstLaunch) onRunStart?.();
       void playLaunchSound();
       return;
     }

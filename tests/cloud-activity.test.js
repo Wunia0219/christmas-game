@@ -47,7 +47,7 @@ test('cloud gate persists one binding across competing requests and enforces clo
   assert.equal((await request('register', { phone, name: '   ' }, other)).status, 400);
   assert.equal((await call('register', { phone, name: '  聖誕玩家  ' })).name, '聖誕玩家');
   const firstRun = await call('start', { phone });
-  assert.equal(firstRun.totalPlays, 1);
+  assert.equal(firstRun.totalPlays, 0);
   await call('launch', { id: firstRun.id });
   const settle = (id, score) => call('settle', { id, score });
   const results = await Promise.all([settle(firstRun.id, 150), settle(firstRun.id, 150)]);
@@ -73,6 +73,15 @@ test('cloud gate persists one binding across competing requests and enforces clo
   const loser = contenders[registrations.findIndex(response => response.status === 409)];
   assert.deepEqual(await call('register', { phone: loser.phone }), { needsName: true });
   assert.equal((await call('register', { phone: loser.phone, name: 'Mina★' })).name, 'Mina★');
+
+  const finalRun = await call('start', { phone });
+  await manage('finish');
+  assert.equal((await settle(finalRun.id, 90)).activityClosed, true);
+  assert.equal((await request('settle', { id: finalRun.id, score: 90 }, winner)).status, 403);
+  assert.equal((await request('rankings', null, other)).status, 403);
+  assert.equal((await settle(finalRun.id, 90)).current.score, 450);
+  assert.equal((await (await request('status', null, other)).json()).recoverySession, session);
+  assert.equal((await (await request('status', null, winner)).json()).recoverySession, undefined);
 });
 
 test('test and production use separate Firestore documents and the admin viewer only reads its own data', async (t) => {

@@ -188,10 +188,10 @@
         </div>
 
         <footer class="game-deck">
-          <a class="organization deck-brand" id="return-to-lobby" href="./" aria-label="東勢長頸鹿美語，回大廳">
+          <div class="organization deck-brand">
             <img class="organization-logo" src="./assets/organizations/dongshi-giraffe.webp" alt="" width="40" height="40" />
             <span>東勢長頸鹿美語</span>
-          </a>
+          </div>
         </footer>
       </section>
 
@@ -208,7 +208,7 @@
               <li><img src="./assets/organizations/sfang.webp" alt="" width="44" height="44" /><span>十方啟能中心</span></li>
               <li><img src="./assets/organizations/wuja.webp" alt="" width="44" height="44" /><span>五甲教養院</span></li>
             </ul>
-            <p class="intro-participation" aria-atomic="true">累計 <strong id="intro-play-count"></strong> 份心意<span class="intro-increment" id="intro-increment" aria-hidden="true">+1</span></p>
+            <p class="intro-participation" aria-atomic="true">累計 <strong id="intro-play-count"></strong> 份心意</p>
           </header>
         </div>
         <div class="intro-act" aria-hidden="true">
@@ -221,7 +221,7 @@
     </section>
 
     <audio id="background-music" preload="auto" loop hidden></audio>
-    <dialog id="settlement-retry" aria-label="成績確認"><p></p><button type="button">再試一次</button></dialog>
+    <dialog id="settlement-retry" aria-label="成績確認"><p role="status"></p></dialog>
     </div>
     </template>
     <script type="module" src="./src/activity/gate.js"></script>

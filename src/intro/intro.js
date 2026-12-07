@@ -8,7 +8,6 @@ const actor = document.getElementById('intro-actor');
 const giftLight = document.getElementById('intro-gift-light');
 const wash = document.getElementById('intro-warm-wash');
 const playCount = document.getElementById('intro-play-count');
-const increment = document.getElementById('intro-increment');
 const participation = playCount.parentElement;
 
 const framesPerSide = 8;
@@ -20,7 +19,6 @@ const recipientHold = 2100;
 const flightDuration = 850;
 const flightDelay = 145;
 const flightStagger = 190;
-const countDelay = 440;
 
 const spriteSheet = new Image();
 spriteSheet.src = new URL('../../assets/sprites/intro-gift-unwrapping-ultra.webp', import.meta.url).href;
@@ -61,33 +59,10 @@ export function openEntryIntro({ totalPlays, onGiftOpen }) {
   let frame;
   let nextFrame;
   let holdTimer;
-  let countTimer;
   let endHold;
   const held = new Promise((resolve) => {
     endHold = resolve;
   });
-
-  function showIncrement() {
-    playCount.textContent = totalPlays.toLocaleString('zh-TW');
-    if (!reduced) {
-      animations.push(playCount.animate([
-        { transform: 'scale(1)' },
-        { transform: 'scale(1.22)', offset: .28 },
-        { transform: 'scale(.97)', offset: .72 },
-        { transform: 'scale(1)' },
-      ], { duration: 420, easing: 'ease-out' }));
-    }
-    animations.push(increment.animate(reduced ? [
-      { opacity: 1 },
-      { opacity: 1, offset: .75 },
-      { opacity: 0 },
-    ] : [
-      { opacity: 0, transform: 'translateY(.35em) scale(.65)' },
-      { opacity: 1, transform: 'translateY(-.12em) scale(1.16)', offset: .18 },
-      { opacity: 1, transform: 'translateY(-.35em) scale(1)', offset: .7 },
-      { opacity: 0, transform: 'translateY(-.85em) scale(.94)' },
-    ], { duration: 1150 }));
-  }
 
   function showFrame(index) {
     if (frame === index) return;
@@ -111,7 +86,6 @@ export function openEntryIntro({ totalPlays, onGiftOpen }) {
           }));
         }
       }
-      countTimer = setTimeout(showIncrement, landingTime + countDelay);
       holdTimer = setTimeout(endHold, landingTime + recipientHold);
       if (!reduced) onGiftOpen();
     }
@@ -123,7 +97,8 @@ export function openEntryIntro({ totalPlays, onGiftOpen }) {
     if (frame < lastFrame) nextFrame = requestAnimationFrame(step);
   }
 
-  playCount.textContent = (totalPlays - 1).toLocaleString('zh-TW');
+  participation.hidden = totalPlays === 0;
+  playCount.textContent = totalPlays.toLocaleString('zh-TW');
   showFrame(reduced ? lastFrame : 0);
   intro.hidden = false;
   intro.focus({ preventScroll: true });
@@ -162,7 +137,6 @@ export function openEntryIntro({ totalPlays, onGiftOpen }) {
       closed = true;
       cancelAnimationFrame(nextFrame);
       clearTimeout(holdTimer);
-      clearTimeout(countTimer);
       endHold();
       intro.hidden = true;
       header.hidden = true;

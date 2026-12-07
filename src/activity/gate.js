@@ -1,4 +1,5 @@
 import { activityRequest, joinSession, session } from './client.js';
+import { findFinished } from './pending-score.js';
 
 const gate = document.getElementById('activity-gate');
 const title = document.getElementById('gate-title');
@@ -66,15 +67,18 @@ async function refreshActivity() {
     }
     return;
   }
+  const recovery = state.recoverySession;
+  if (session && recovery === session && app?.hasRecoveringRun()) return;
   if (session && (session !== state.session || !state.authorized)) {
     if (!state.session && await app?.isClosingAfterSettlement()) return;
     location.replace('/');
     return;
   }
-  if (!state.authorized) showGate(state);
-  if (session || !state.session || !state.authorized) return;
+  const resume = !session && recovery && findFinished(recovery);
+  if (!state.authorized && !resume) showGate(state);
+  if (session || (!resume && (!state.session || !state.authorized))) return;
 
-  joinSession(state.session);
+  joinSession(state.session || recovery);
   form.hidden = true;
   title.textContent = '正在載入大廳…';
   const template = document.getElementById('activity-game');
@@ -93,6 +97,7 @@ async function refreshActivity() {
   }
 }
 await checkActivity();
+window.addEventListener('online', () => { void checkActivity(); });
 setInterval(() => { if (session && !document.hidden) void checkActivity(); }, 4000);
 window.addEventListener('pageshow', (event) => { if (event.persisted) void checkActivity(); });
 document.addEventListener('visibilitychange', () => { if (session && !document.hidden) void checkActivity(); });

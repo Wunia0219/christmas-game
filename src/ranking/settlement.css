@@ -1,3 +1,15 @@
+#settlement-retry {
+  max-width: min(90vw, 25rem);
+  border: 1px solid #8c7758;
+  border-radius: .5rem;
+  padding: .85rem 1.25rem;
+  background: #20242a;
+  color: #fff0d2;
+  font: inherit;
+  text-align: center;
+}
+#settlement-retry p { margin: 0; }
+#settlement-retry::backdrop { background: #08182966; }
 .settlement {
   position: absolute;
   z-index: 6;
