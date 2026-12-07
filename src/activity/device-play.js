@@ -4,7 +4,7 @@ import { sealPhone, unsealPhone } from './device-contact.js';
 import { withStorageLock } from '../shared/storage-lock.js';
 
 let authorized = false, bindingId, accepting = false, reachable = true, running;
-let confirmed = [], lastTotal;
+let confirmed = [];
 const scopeOf = r => [r.session, r.bindingId, r.id].join(':');
 const profiles = new Map();
 export function observeStatus(state) {
@@ -26,8 +26,7 @@ export function acceptBoard(rows) { if (rows && !safeRecords().length) confirmed
 export async function readBoard() {
   if (!authorized || !online() || safeRecords().length) return pendingBoard();
   try {
-    const { rankings, totalPlays } = await activityRequest('board');
-    if (!safeRecords().length) lastTotal = totalPlays;
+    const { rankings } = await activityRequest('board');
     acceptBoard(rankings);
     return pendingBoard();
   } catch (error) {
@@ -63,7 +62,6 @@ export async function openRun(player) {
   if (online() && !player.offline) {
     try {
       const opened = await activityRequest('start', { phone: player.phone, bindingId });
-      lastTotal = opened.totalPlays;
       return { ...opened, name: player.name, bindingId };
     } catch (error) {
       if (!retryable(error)) throw error;
@@ -77,8 +75,7 @@ export async function openRun(player) {
   try { contact = await sealPhone(player.phone, scopeOf({ session, bindingId, id }));
     localStorage.setItem('ds-xmas:probe', '1'); localStorage.removeItem('ds-xmas:probe'); }
   catch { throw Error('這台裝置存不了成績，請等網路恢復再玩。'); }
-  return { id, bindingId, contact, name: player.name,
-    totalPlays: lastTotal == null ? 0 : lastTotal + safeRecords().filter(r => r.score > 0).length, offline: true };
+  return { id, bindingId, contact, name: player.name, offline: true };
 }
 export function prepareFinish(run, phase, score) {
   const record = { session, bindingId: run.bindingId, id: run.id, phase, score, name: run.name, ended: Date.now() };
@@ -101,7 +98,6 @@ export async function post(record) {
 export function accepted(record, result) {
   try { acknowledge(record); } catch { /* Already credited. Replaying this ID is harmless. */ }
   confirmed = result.rankings;
-  lastTotal = result.totalPlays;
 }
 export function retainRejected(record) {
   enqueue({ ...record, blocked: true });
@@ -109,10 +105,17 @@ export function retainRejected(record) {
 export function flush(onChange, onError) {
   if (!online() || running || !bindingId || !safeRecords().length) return running;
   running = withStorageLock('ds-xmas:sync:' + session, async () => {
-    await drain(records(), post, (r, result) => { accepted(r, result); onChange?.(); }, r => {
-      retainRejected(r);
-      onError?.();
-    });
+    let changed = false;
+    try {
+      await drain(records(), post, (r, result) => { accepted(r, result); changed = true; }, r => {
+        retainRejected(r);
+        changed = true;
+        onError?.();
+      });
+    } finally {
+      // A partial batch also needs to reach the other lobby tabs.
+      if (changed) onChange?.();
+    }
   }).catch(error => { if (retryable(error)) disconnected(); })
     .finally(() => { running = undefined; });
   return running;

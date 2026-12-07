@@ -1,7 +1,7 @@
 export const deerSprites = {
   "frameSize": {
-    "width": 256,
-    "height": 256
+    "width": 128,
+    "height": 128
   },
   "anchor": {
     "x": 0.431640625,
@@ -9,21 +9,21 @@ export const deerSprites = {
   },
   "animations": {
     "walk": {
-      "image": "./walk.webp",
+      "image": "./walk-128.webp",
       "columns": 8,
       "rows": 12,
       "frameCount": 96,
       "durationMs": 4000
     },
     "watchSnow": {
-      "image": "./watch-snow.webp",
+      "image": "./watch-snow-128.webp",
       "columns": 8,
       "rows": 12,
       "frameCount": 96,
       "durationMs": 4000
     },
     "warmHands": {
-      "image": "./warm-hands.webp",
+      "image": "./warm-hands-128.webp",
       "columns": 8,
       "rows": 8,
       "frameCount": 64,

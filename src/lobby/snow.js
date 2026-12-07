@@ -47,7 +47,9 @@ function createSnowfall(sheet) {
   }
 
   function animate(time) {
-    const seconds = previousTime === undefined ? 0 : Math.min((time - previousTime) / 1000, 0.05);
+    frame = requestAnimationFrame(animate);
+    if (previousTime !== undefined && time - previousTime < 1000 / 30 - 1) return;
+    const seconds = previousTime === undefined ? 0 : Math.min((time - previousTime) / 1000, 0.1);
     previousTime = time;
     for (const flake of flakes) {
       flake.phase += flake.sway * seconds;
@@ -56,11 +58,10 @@ function createSnowfall(sheet) {
       if (flake.y > height + flake.sprite.size) Object.assign(flake, newFlake(-6 - Math.random() * 72));
     }
     drawSnow();
-    frame = requestAnimationFrame(animate);
   }
 
   function syncAnimation() {
-    if (lobby.hidden || document.hidden || reducedMotion.matches || width === 0 || height === 0) {
+    if (lobby.hidden || lobby.inert || document.hidden || reducedMotion.matches || width === 0 || height === 0) {
       if (frame !== undefined) cancelAnimationFrame(frame);
       frame = undefined;
       previousTime = undefined;
@@ -81,7 +82,7 @@ function createSnowfall(sheet) {
     }
     width = nextWidth;
     height = nextHeight;
-    const scale = Math.min(devicePixelRatio, 2);
+    const scale = 1; // Pixel-art snow uses whole CSS pixels.
     canvas.width = Math.round(width * scale);
     canvas.height = Math.round(height * scale);
     context.setTransform(canvas.width / width, 0, 0, canvas.height / height, 0, 0);
@@ -95,6 +96,7 @@ function createSnowfall(sheet) {
     syncAnimation();
   }).observe(canvas);
 
+  new MutationObserver(syncAnimation).observe(lobby, { attributes: true, attributeFilter: ['inert', 'hidden'] });
   document.addEventListener('visibilitychange', syncAnimation);
   reducedMotion.addEventListener('change', syncAnimation);
 }

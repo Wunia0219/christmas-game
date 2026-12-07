@@ -8,6 +8,19 @@ import { makeScoreAwards, scoreAwardAt } from '../src/game/score-awards.js';
 const levelBrickCounts = [54, 63, 71];
 const levelClearBonuses = [1000, 1500, 2000];
 
+test('swept brick bounds preserve grazing, fast crossings and the first brick in a tie', () => {
+  const game = new Game(() => {});
+  const brick = { x: 100, y: 80, width: 30, height: 12, kind: 'standard', active: true };
+  game.bricks = [brick, { ...brick }];
+  game.barriers = [];
+  const contact = (x, y, vx, vy, duration) => game.findAttackContact({ x, y, vx, vy }, 7, duration);
+  assert.equal(contact(3, 73, 9000, 0, .01)?.brick, brick); // exactly at the expanded corner at the end
+  assert.equal(contact(200, 99, -9000, 0, .02)?.brick, brick);
+  assert.equal(contact(137, 45, 0, 9000, .01)?.brick, brick);
+  assert.equal(contact(3, 72.999, 9000, 0, .02), null);
+  assert.equal(contact(3, 73, 9000, 0, .009), null);
+});
+
 function launchGame(game) {
   game.action();
   if (game.phase === 'countdown') game.update(0, { elapsedSeconds: LAUNCH_COUNTDOWN_SECONDS });

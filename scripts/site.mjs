@@ -39,9 +39,12 @@ async function* walk(base, directory) {
   }
 }
 
+// Keep the editable masters in the repository. Ship only assets used by this player.
+const masters = new Set(['assets/backgrounds/lobby-dongshi-winter.webp', 'assets/sprites/intro-gift-unwrapping.webp',
+  ...['walk','warm-hands','watch-snow'].map(name => 'assets/sprites/deer/' + name + '.webp')]);
 for (const directory of ['src/', 'assets/']) {
   for await (const path of walk(root, directory)) {
-    if (Object.hasOwn(types, extname(path))) files.set(path, path);
+    if (!masters.has(path) && Object.hasOwn(types, extname(path))) files.set(path, path);
   }
 }
 
@@ -110,7 +113,14 @@ if (mode === 'build' || mode === 'cloud') {
           'X-Frame-Options': 'DENY' }).end(body);
         return;
       }
-      const file = pathname === '/' ? 'index.html' : pathname.slice(1);
+      // Local-only visual performance fixture. Neither route is copied to a build.
+      if (pathname === '/__profile.js') {
+        response.writeHead(200, { 'Content-Type': types['.js'], 'Cache-Control': 'no-store' });
+        response.end(await readFile(new URL('./game-profile.js', import.meta.url)));
+        return;
+      }
+      const profiling = pathname === '/__profile';
+      const file = pathname === '/' || profiling ? 'index.html' : pathname.slice(1);
       const source = await findSource(file);
       if (!source) {
         response.writeHead(404).end();
@@ -118,7 +128,7 @@ if (mode === 'build' || mode === 'cloud') {
       }
       const body = await readFile(new URL(mode === 'dev' ? source : `dist/${file}`, root));
       response.writeHead(200, { 'Content-Type': types[extname(file)], 'Cache-Control': 'no-store' });
-      response.end(body);
+      response.end(profiling ? body.toString().replace('./src/activity/gate.js', '/__profile.js') : body);
     } catch (error) {
       console.error(error.message);
       response.writeHead(500).end('Cannot read game files. Run npm install and, for preview, npm run build.');

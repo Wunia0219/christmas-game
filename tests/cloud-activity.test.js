@@ -5,8 +5,9 @@ import { firestore } from '../cloud/firestore.mjs';
 
 test('cloud gate persists one binding across competing requests and enforces closure and release', async () => {
   let state = {}, game, version = 0;
+  const reads = [];
   const store = {
-    async read(includeGame) { return { state: structuredClone(state), game: includeGame ? structuredClone(game) : undefined, version }; },
+    async read(includeGame) { reads.push(includeGame); return { state: structuredClone(state), game: includeGame ? structuredClone(game) : undefined, version }; },
     async save(next, expected, nextGame) {
       if (expected !== version) return false;
       state = structuredClone(next);
@@ -34,8 +35,15 @@ test('cloud gate persists one binding across competing requests and enforces clo
   const other = cookies.find(c => c !== winner);
   assert.equal((await (await request('status', null, winner)).json()).authorized, true);
   assert.equal((await request('start', {}, other)).status, 403);
+  assert.deepEqual(reads.slice(-1), [false]);
+  reads.length = 0;
+  const versionBeforeBoard = version;
+  assert.deepEqual(await (await request('board', null, winner)).json(), { rankings: [], totalPlays: 0 });
+  assert.deepEqual(reads, [true]);
+  assert.equal(version, versionBeforeBoard);
   const binding = await manage('password');
   await manage('release', { bindingId: binding.bindingId });
+  assert.equal((await request('board', null, winner)).status, 403); // warmed hint cannot authorize a released binding
   assert.equal((await (await request('status', null, winner)).json()).authorized, false);
   assert.equal((await request('unlock', { password }, other)).status, 403);
   assert.equal((await request('unlock', { password: binding.password }, other)).status, 200);
@@ -52,6 +60,9 @@ test('cloud gate persists one binding across competing requests and enforces clo
   const settle = (id, score) => call('settle', { id, score });
   const results = await Promise.all([settle(firstRun.id, 150), settle(firstRun.id, 150)]);
   assert.deepEqual(results.map(result => result.current.score), [150, 150]);
+  const creditedVersion = version;
+  assert.equal((await settle(firstRun.id, 150)).current.score, 150);
+  assert.equal(version, creditedVersion);
   const returning = await call('register', { phone });
   assert.equal(returning.name, '聖誕玩家');
   assert.equal(returning.rankings[0].score, 150);

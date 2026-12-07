@@ -230,6 +230,7 @@ export async function showSettlement(result, phase, signal, onReturnSoon) {
   const start = performance.now();
   let chimed = false;
   let fadingMusic = false;
+  let painted = false;
   await new Promise((resolve) => {
     let frame;
     function finish() {
@@ -241,16 +242,20 @@ export async function showSettlement(result, phase, signal, onReturnSoon) {
       const ratio = Math.min(devicePixelRatio || 1, 2);
       const width = Math.max(1, Math.round(canvas.clientWidth * ratio));
       const height = Math.max(1, Math.round(canvas.clientHeight * ratio));
-      if (canvas.width !== width || canvas.height !== height) {
+      const resized = canvas.width !== width || canvas.height !== height;
+      if (resized) {
         canvas.width = width; canvas.height = height;
       }
       const elapsed = now - start;
       // 從 560 × 416 畫布裁出含陰影的外框。
-      ctx.setTransform(width / 536, 0, 0, height / 398, -12 * width / 536, -7 * height / 398);
-      ctx.clearRect(12, 7, 536, 398);
-      ctx.save();
-      drawSettlementBoard(ctx, result, standings, phase, elapsed, reduced);
-      ctx.restore();
+      if (!reduced || !painted || resized) {
+        ctx.setTransform(width / 536, 0, 0, height / 398, -12 * width / 536, -7 * height / 398);
+        ctx.clearRect(12, 7, 536, 398);
+        ctx.save();
+        drawSettlementBoard(ctx, result, standings, phase, elapsed, reduced);
+        ctx.restore();
+        painted = true;
+      }
       if (!chimed && result.score && elapsed >= scoreLands && !reduced) {
         chimed = true;
         playScoreChime();

@@ -3,7 +3,7 @@ import { reducedMotion } from '../shared/motion.js';
 
 const { anchor, frameSize, animations, snowflake } = deerSprites;
 const spriteDirectory = new URL('../../assets/sprites/deer/', import.meta.url);
-const standingHeight = anchor.y - 29 / frameSize.height;
+const standingHeight = anchor.y - 29 / 256;
 const ambientFlakes = [
   { x: .02, phase: .23, period: 5500, size: 13 },
   { x: .13, phase: .68, period: 4700, size: 15 },
@@ -126,9 +126,11 @@ export function createHeaderDeer(canvas, logo) {
   }
 
   function tick(now) {
-    sceneTime += lastTime === undefined ? 0 : Math.min(50, now - lastTime);
-    lastTime = now;
-    draw();
+    if (lastTime === undefined || now - lastTime >= 1000 / 30 - 1) {
+      sceneTime += lastTime === undefined ? 0 : Math.min(100, now - lastTime);
+      lastTime = now;
+      draw();
+    }
     frameRequest = requestAnimationFrame(tick);
   }
 
@@ -170,10 +172,14 @@ export function createHeaderDeer(canvas, logo) {
       active = value;
       if (active && !loading) {
         void loadImage(snowflake.image).then((image) => { snowImage = image; refresh(); }).catch(() => {});
-        loading = Promise.allSettled(Object.entries(animations).map(async ([name, clip]) => {
-          atlases.set(name, await loadImage(clip.image));
-          refresh();
-        })).then(() => { loaded = true; });
+        loading = (async () => {
+          for (const name of ['watchSnow', 'walk', 'warmHands']) {
+            try { atlases.set(name, await loadImage(animations[name].image)); }
+            catch { continue; }
+            refresh();
+          }
+          loaded = true;
+        })();
       }
       refresh();
     },

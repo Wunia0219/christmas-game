@@ -13,6 +13,11 @@ export function createActivity(now = Date.now, control = {}, hashPassword = (val
   let recoverySession = control.recoverySession ?? null;
   let closing = control.closing ?? false;
   let plays = game.plays ?? 0;
+  // A Worker reconstructs one activity per compare-and-set attempt.
+  let gameChanged = false;
+  function clearRuns() {
+    if (runs.size) { runs.clear(); gameChanged = true; }
+  }
   let passwordHash = control.passwordHash ? Buffer.from(control.passwordHash, 'hex') : null;
   let passwordVersion = control.passwordVersion ?? 0;
   let binding = control.binding ?? null;
@@ -21,14 +26,16 @@ export function createActivity(now = Date.now, control = {}, hashPassword = (val
     recoverySession = allowRecovery ? session : null;
     session = null;
     closing = false;
-    if (!allowRecovery) runs.clear();
+    if (!allowRecovery) clearRuns();
   }
 
   function activeCount() {
     let count = 0;
+    const time = now();
     for (const [id, run] of runs) {
-      if (!run.deviceQueue && (run.recoverUntil ?? run.expires) <= now()) runs.delete(id);
-      else if (run.expires > now() && !run.result) count++;
+      if (!run.deviceQueue && (run.recoverUntil ?? run.expires) <= time) {
+        runs.delete(id); gameChanged = true;
+      } else if (run.expires > time && !run.result) count++;
     }
     if (closing && !count) close(true);
     return count;
@@ -77,11 +84,11 @@ export function createActivity(now = Date.now, control = {}, hashPassword = (val
         if (!binding || data.bindingId !== binding.id) return [409, { error: '綁定裝置已變更，請重新確認。' }];
         binding = null;
         recoverySession = null;
-        runs.clear();
+        clearRuns();
         activeCount();
       } else if (data.action === 'open') {
         if (!passwordHash) return [409, { error: '請先產生活動密碼。' }];
-        if (!session) { runs.clear(); recoverySession = null; session = randomUUID(); }
+        if (!session) { clearRuns(); recoverySession = null; session = randomUUID(); }
         closing = false;
       } else if (data.action === 'close' || data.action === 'finish' || data.action === 'force') {
         if (active && data.action === 'close') return [409, { confirm: true, ...admin() }];
@@ -127,9 +134,11 @@ export function createActivity(now = Date.now, control = {}, hashPassword = (val
         }
         player = { ...player, phone, name, score: player?.score ?? 0 };
         players.set(phone, player);
+        gameChanged = true;
       }
       if (path === '/api/register') return [200, { name: player.name, rankings: rankings(phone) }];
       const id = randomUUID();
+      gameChanged = true;
       runs.set(id, { phone, ...(data.bindingId === binding.id ? { deviceQueue: true } : {}), expires: now() + activeMs, recoverUntil: now() + recoveryMs });
       return [201, { id, totalPlays: plays }];
     }
@@ -158,6 +167,7 @@ export function createActivity(now = Date.now, control = {}, hashPassword = (val
         }
         queued = { phone, deviceQueue: true, expires: 0 };
         runs.set(data.id, queued);
+        gameChanged = true;
       }
       path = '/api/settle';
     }
@@ -169,12 +179,14 @@ export function createActivity(now = Date.now, control = {}, hashPassword = (val
     if (run.result && (path === '/api/heartbeat' || path === '/api/launch')) return [200, {}];
     if (run.result) return [410, { error: '這一局已經結算了。' }];
     if (path === '/api/heartbeat') {
+      gameChanged = true;
       run.expires = now() + activeMs;
       run.recoverUntil = now() + recoveryMs;
     } else if (path === '/api/launch') {
       // 相容仍在使用的舊玩家頁；發球不代表成績已入帳。
       return [200, {}];
     } else if (path === '/api/leave') {
+      gameChanged = true;
       runs.delete(data.id);
       activeCount();
     } else if (path === '/api/settle') {
@@ -184,6 +196,7 @@ export function createActivity(now = Date.now, control = {}, hashPassword = (val
       const before = rankings(run.phone);
       const previousIndex = before.findIndex((row) => row.current);
       const previous = { ...before[previousIndex], position: previousIndex + 1 };
+      gameChanged = true;
       addPlayerScore(player, data.score, players.values());
       // 舊版本發過球的場次已經計入歷史總數。
       if (data.score > 0 && !run.launched) plays++;
@@ -203,7 +216,7 @@ export function createActivity(now = Date.now, control = {}, hashPassword = (val
   function snapshotGame() {
     return { plays, players: [...players], runs: [...runs] };
   }
-  return { handle, snapshotControl, snapshotGame };
+  return { handle, snapshotControl, snapshotGame, hasGameChanges: () => gameChanged };
 }
 
 // 簽章讓伺服器能辨識自己核發的瀏覽器憑證，不必保存每個訪客的狀態。

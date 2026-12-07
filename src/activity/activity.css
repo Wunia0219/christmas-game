@@ -4,7 +4,7 @@
   display: grid;
   place-items: center;
   padding: 24px;
-  background: linear-gradient(#0c213756, #09172699), #10283b url('../../assets/backgrounds/lobby-dongshi-winter.webp') center bottom / cover;
+  background: linear-gradient(#0c213756, #09172699), #10283b url('../../assets/backgrounds/lobby-winter-display.webp') center bottom / cover;
   color: #fff0d2;
 }
 .activity-gate { text-align: center; text-shadow: 0 2px 5px #101b28; }

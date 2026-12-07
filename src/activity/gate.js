@@ -43,6 +43,7 @@ form.addEventListener('submit', async (event) => {
   finally { submitting = false; form.querySelector('button').disabled = false; }
 });
 let checking;
+let ticksToSkip = 0;
 function checkActivity() {
   if (lobbyLoadFailed) return;
   if (!checking) {
@@ -61,6 +62,7 @@ async function refreshActivity() {
     if (!response.ok) throw Error('offline');
     state = await response.json();
   } catch {
+    ticksToSkip = 0;
     disconnected();
     if (!session) {
       showGate({ session: null, bound: false });
@@ -70,6 +72,7 @@ async function refreshActivity() {
     return;
   }
   const recovery = state.recoverySession;
+  ticksToSkip = state.authorized && !state.closing ? 2 : 0;
   observeStatus(state);
   if (session && (state.session === session || recovery === session)) {
     await app?.syncFinished();
@@ -104,6 +107,11 @@ async function refreshActivity() {
 }
 await checkActivity();
 window.addEventListener('online', () => { void checkActivity(); });
-setInterval(() => { if (session && !document.hidden) void checkActivity(); }, 4000);
+window.addEventListener('offline', disconnected);
+setInterval(() => {
+  if (!session || document.hidden || navigator.onLine === false) return;
+  if (ticksToSkip > 0) ticksToSkip--;
+  else void checkActivity();
+}, 4000);
 window.addEventListener('pageshow', (event) => { if (event.persisted) void checkActivity(); });
 document.addEventListener('visibilitychange', () => { if (session && !document.hidden) void checkActivity(); });

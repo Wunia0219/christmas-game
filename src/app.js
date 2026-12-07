@@ -114,6 +114,7 @@ async function settleDeviceRun(run, phase, score, presentationReady, signal) {
   void syncFinished();
   await presentationReady;
   if (signal.aborted) return;
+  gameController?.pauseRendering();
   await showSettlement(result, phase, signal, () => fadeBackgroundMusic(0));
   if (signal.aborted) return;
   run.returnAfterSettlement = true;
@@ -157,6 +158,7 @@ async function settleRun({ phase, score, presentationReady }) {
   clearInterval(run.heartbeat);
   await presentationReady;
   if (signal.aborted) return;
+  gameController?.pauseRendering();
   await showSettlement(result, phase, signal, () => fadeBackgroundMusic(0));
   if (signal.aborted) return;
   forgetFinished(run.id);
@@ -251,7 +253,7 @@ async function startGame() {
   activeRun = { ...opened, heartbeat: opened.offline ? undefined : setInterval(() => {
     void activityRequest('heartbeat', { id }, { redirectOnInvalidSession: false })
       .catch(() => {}); // 裝置與活動狀態由入口檢查，遊戲中不顯示連線訊息。
-  }, 15000) };
+  }, 30000) };
   lobby.inert = true;
   gameView.inert = true;
   const current = openEntryIntro({ onGiftOpen: playChime });

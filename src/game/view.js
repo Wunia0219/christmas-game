@@ -98,7 +98,7 @@ export async function initGame({ onRunEnd }) {
     backgroundAlpha: 0,
     antialias: false,
     autoStart: false,
-    resolution: Math.min(devicePixelRatio, 2),
+    resolution: 1, // The visible field sets its actual pixel budget on resize.
     preference: ['webgl', 'canvas'],
   });
   byId('canvas-layer').appendChild(app.canvas);
@@ -111,7 +111,9 @@ export async function initGame({ onRunEnd }) {
   const { paddle, body: paddleBody } = makePaddle();
   const leftCannon = makeCannon();
   const rightCannon = leftCannon.clone();
-  const balls = new Graphics();
+  const balls = new Container();
+  const ballGlints = balls.addChild(new Graphics());
+  const ballViews = [];
   const powerUps = new Graphics();
   const paddleStars = new Graphics();
   app.stage.addChild(bricks, trail, particles, dropSparkles, powerUps, paddle, leftCannon, rightCannon, paddleStars, balls);
@@ -473,7 +475,8 @@ export async function initGame({ onRunEnd }) {
     }
 
     renderPaddle();
-    balls.clear();
+    ballGlints.clear();
+    let drawnBalls = 0;
     trail.clear();
     for (const ball of lifeLoss ? [] : game.balls) {
       const { x, y, vx, vy, bonus } = ball;
@@ -483,9 +486,20 @@ export async function initGame({ onRunEnd }) {
         const fade = flashLife / ballFlashDuration;
         const alpha = Math.min(1, (1 - fade) * 6 + 0.55) * fade;
         const radius = BALL_RADIUS + (reducedMotion.matches ? 5 : 3 + (1 - fade) * 9);
-        drawSpark(balls, x, y, radius, 0xffd48a, alpha);
+        drawSpark(ballGlints, x, y, radius, 0xffd48a, alpha);
       }
-      drawBall(balls, x, y, bonus, textures);
+      let view = ballViews[drawnBalls];
+      if (!view) {
+        view = { graphic: balls.addChild(new Graphics()), kind: null };
+        ballViews.push(view);
+      }
+      if (view.kind !== Boolean(bonus)) {
+        view.kind = Boolean(bonus);
+        drawBall(view.graphic.clear(), 0, 0, bonus, textures);
+      }
+      view.graphic.visible = true;
+      view.graphic.position.set(x, y);
+      drawnBalls++;
       if (reducedMotion.matches || game.phase !== 'playing') continue;
       for (let index = 3; index >= 1; index -= 1) {
         const size = 5 - index;
@@ -493,6 +507,8 @@ export async function initGame({ onRunEnd }) {
           .fill({ color, alpha: 0.32 / index });
       }
     }
+
+    for (let i = drawnBalls; i < ballViews.length; i++) ballViews[i].graphic.visible = false;
 
     dropSparkles.clear();
     powerUps.clear();
@@ -521,6 +537,7 @@ export async function initGame({ onRunEnd }) {
   }
 
   function renderBlasts(now, reduced) {
+    if (!blasts.length) return;
     blasts = blasts.filter((blast) => {
       const { x, y, impact, startedAt } = blast;
       const age = now - startedAt;
@@ -566,7 +583,7 @@ export async function initGame({ onRunEnd }) {
       if (!brick.active || life <= 0) continue;
       drawHardCrack(particles, brick, brick.x, brick.y, life / hardFlashDuration * 0.65);
     }
-    durabilityFlashes = durabilityFlashes.filter(({ brick, life }) => brick.active && life > 0);
+    if (durabilityFlashes.length) durabilityFlashes = durabilityFlashes.filter(({ brick, life }) => brick.active && life > 0);
 
     for (const spark of sparks) {
       spark.life -= seconds;
@@ -588,7 +605,7 @@ export async function initGame({ onRunEnd }) {
         particles.rect(x, y, 3, 3).fill({ color, alpha });
       }
     }
-    sparks = sparks.filter((spark) => spark.life > 0);
+    if (sparks.length) sparks = sparks.filter((spark) => spark.life > 0);
   }
 
   app.ticker.add((ticker) => {
@@ -726,13 +743,16 @@ export async function initGame({ onRunEnd }) {
       pointerX = undefined;
       gesture = undefined;
     }
-    app.renderer.resize(courtWidth, courtHeight, Math.min(devicePixelRatio, 2) * scale);
+    // Pixels only: physics, touch coordinates and the HUD keep their original dimensions.
+    const density = Math.min(devicePixelRatio, 2, Math.sqrt(2073600 / (width * height)));
+    app.renderer.resize(courtWidth, courtHeight, density * scale);
     renderPlayfield();
     renderBrickEffects(0);
     app.render();
   }).observe(field);
 
   return {
+    pauseRendering() { app.stop(); },
     setActive(active) {
       clearMovement();
       finishEndPresentation();

@@ -244,8 +244,14 @@ let rankingRows = [];
 let continuationRows = [];
 let animation;
 let scrollGeometry;
+let lastRankingRows;
 function renderLeaderboard(rankings) {
   document.getElementById('leaderboard-caption').textContent = hasPendingBoard() ? '暫估排名' : '排行榜';
+  if (lastRankingRows?.length === rankings.length && rankings.every((row, i) => {
+    const old = lastRankingRows[i];
+    return old.rank === row.rank && old.score === row.score && old.label === row.label && Boolean(old.current) === Boolean(row.current);
+  })) return;
+  lastRankingRows = rankings.map(({ rank, score, label, current }) => ({ rank, score, label, current }));
   const [first, ...others] = rankings;
   firstLabel.textContent = others[0]?.rank === 1 ? '並列第 1 名' : '榜首';
   firstScore.textContent = first ? formatScore(first.score) : '';

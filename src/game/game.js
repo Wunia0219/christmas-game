@@ -317,18 +317,23 @@ export class Game {
         if (barrier) closest = { time, axis: 'y', kind: 'barrier-hit', barrier };
       }
     }
-    const concealed = [];
+    // Test the swept bounds before the exact collision. Keep the original scan order for ties.
+    const endX = projectile.x + projectile.vx * duration, endY = projectile.y + projectile.vy * duration;
+    const margin = radius + 1e-7;
+    const left = Math.min(projectile.x, endX) - margin, right = Math.max(projectile.x, endX) + margin;
+    const top = Math.min(projectile.y, endY) - margin, bottom = Math.max(projectile.y, endY) + margin;
+    let concealed;
     for (const brick of this.bricks) {
-      if (!brick.active) continue;
+      if (!brick.active || brick.y > bottom || brick.y + brick.height < top || brick.x > right || brick.x + brick.width < left) continue;
       const contact = brickContact(projectile, brick, radius);
       if (!contact || contact.time > duration) continue;
-      if (brick.kind === 'invisible') concealed.push(contact);
+      if (brick.kind === 'invisible') (concealed ??= []).push(contact);
       else if (!closest || contact.time < closest.time) closest = contact;
     }
 
     // 只揭露首次實體碰撞前穿過的隱形磚。
     const travelTime = closest?.time ?? duration;
-    for (const { brick, time } of concealed) {
+    if (concealed) for (const { brick, time } of concealed) {
       if (time < travelTime) this.hitBrick(brick);
     }
     return closest;

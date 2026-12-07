@@ -5,6 +5,8 @@ import { firestore } from './firestore.mjs';
 
 const googleKeys = createRemoteJWKSet(new URL('https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com'));
 const cookieName = '__Host-ds_xmas_device';
+// A read-shape hint only. Every response is authorized against the freshly read document.
+const lastBoundDevice = new Map();
 
 async function isAdmin(request, env) {
   const bearer = request.headers.get('Authorization')?.match(/^Bearer (\S+)$/);
@@ -56,19 +58,23 @@ export async function activityResponse(request, env, store = firestore(env), ver
   const playerAuthorized = state => device && state.binding?.device === device &&
     ((state.session && state.session === expected) ||
       (['/api/settle', '/api/settle-device'].includes(path) && method === 'POST' && state.recoverySession && state.recoverySession === expected));
+  const scope = JSON.stringify([env.FIREBASE_PROJECT_ID, env.ACTIVITY_ENVIRONMENT]);
   for (let attempt = 0; attempt < 5; attempt++) {
-    let { state, version, game } = await store.read(readingDatabase);
+    const fullRead = readingDatabase || (adminPath && data.session != null) ||
+      Boolean(isPlayerData && device && lastBoundDevice.get(scope) === device);
+    let { state, version, game } = await store.read(fullRead);
     if (isPlayerData && !playerAuthorized(state)) {
+      if (lastBoundDevice.get(scope) === device) lastBoundDevice.delete(scope);
       return reply(403, { error: '請使用現場的遊戲電腦。' });
     }
     const includeGame = !readingDatabase && Boolean((state.session || state.recoverySession) && (isPlayerData || adminPath || state.closing));
-    if (includeGame) ({ state, version, game } = await store.read(true));
+    if (includeGame && !fullRead) ({ state, version, game } = await store.read(true));
+    if (device && state.binding?.device === device) lastBoundDevice.set(scope, device);
     const activity = createActivity(Date.now, state, value => mac('password', value), {
       game, environment: env.ACTIVITY_ENVIRONMENT, playerKey: phone => mac('player', phone).toString('hex'),
     });
     if (readingDatabase) return reply(...activity.handle(path, method));
     const before = JSON.stringify(activity.snapshotControl());
-    const gameBefore = includeGame ? JSON.stringify(activity.snapshotGame()) : undefined;
     let throttle = state.throttle ?? null;
     const now = Date.now();
     const checkingCode = path === '/api/unlock' && method === 'POST' && device && state.session &&
@@ -81,10 +87,9 @@ export async function activityResponse(request, env, store = firestore(env), ver
     }
     if (code === 200 && (checkingCode || (path === '/api/admin' && data.action === 'password'))) throttle = null;
     const next = activity.snapshotControl();
-    const nextGame = includeGame ? activity.snapshotGame() : undefined;
-    const gameChanged = includeGame && gameBefore !== JSON.stringify(nextGame);
+    const gameChanged = includeGame && activity.hasGameChanges();
     if (!gameChanged && before === JSON.stringify(next) && throttle === (state.throttle ?? null)) return reply(code, result);
-    if (await store.save({ ...next, throttle }, version, gameChanged ? nextGame : undefined)) return reply(code, result);
+    if (await store.save({ ...next, throttle }, version, gameChanged ? activity.snapshotGame() : undefined)) return reply(code, result);
   }
   return reply(503, { error: '活動狀態剛更新，請再試一次。' });
 }
