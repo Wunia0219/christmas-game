@@ -7,8 +7,6 @@ const recipients = header.querySelectorAll('.intro-organizations li');
 const actor = document.getElementById('intro-actor');
 const giftLight = document.getElementById('intro-gift-light');
 const wash = document.getElementById('intro-warm-wash');
-const playCount = document.getElementById('intro-play-count');
-const participation = playCount.parentElement;
 
 const framesPerSide = 8;
 const lastFrame = framesPerSide ** 2 - 1;
@@ -51,7 +49,7 @@ function flyFromGift(recipient, source, index) {
   });
 }
 
-export function openEntryIntro({ totalPlays, onGiftOpen }) {
+export function openEntryIntro({ onGiftOpen }) {
   const reduced = reducedMotion.matches;
   const animations = [];
   let startedAt;
@@ -78,13 +76,11 @@ export function openEntryIntro({ totalPlays, onGiftOpen }) {
           animations.push(flyFromGift(recipient, source, index));
         });
         landingTime = flightDelay + (recipients.length - 1) * flightStagger + flightDuration;
-        for (const caption of [title, participation]) {
-          animations.push(caption.animate([{ opacity: 0 }, { opacity: 1 }], {
-            delay: landingTime - 120,
-            duration: 220,
-            fill: 'backwards',
-          }));
-        }
+        animations.push(title.animate([{ opacity: 0 }, { opacity: 1 }], {
+          delay: landingTime - 120,
+          duration: 220,
+          fill: 'backwards',
+        }));
       }
       holdTimer = setTimeout(endHold, landingTime + recipientHold);
       if (!reduced) onGiftOpen();
@@ -97,8 +93,6 @@ export function openEntryIntro({ totalPlays, onGiftOpen }) {
     if (frame < lastFrame) nextFrame = requestAnimationFrame(step);
   }
 
-  participation.hidden = totalPlays === 0;
-  playCount.textContent = totalPlays.toLocaleString('zh-TW');
   showFrame(reduced ? lastFrame : 0);
   intro.hidden = false;
   intro.focus({ preventScroll: true });

@@ -247,14 +247,14 @@ async function startGame() {
     activityError.textContent = error.message;
     return;
   } finally { starting = false; }
-  const { id, totalPlays } = opened;
+  const { id } = opened;
   activeRun = { ...opened, heartbeat: opened.offline ? undefined : setInterval(() => {
     void activityRequest('heartbeat', { id }, { redirectOnInvalidSession: false })
       .catch(() => {}); // 裝置與活動狀態由入口檢查，遊戲中不顯示連線訊息。
   }, 15000) };
   lobby.inert = true;
   gameView.inert = true;
-  const current = openEntryIntro({ totalPlays, onGiftOpen: playChime });
+  const current = openEntryIntro({ onGiftOpen: playChime });
   entry = current;
   // 用同一份文件切換畫面，以維持全螢幕。
   history.pushState({ enteredGameFromLobby: true }, '', enterGame.href);
