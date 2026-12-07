@@ -319,8 +319,7 @@
 
 .lobby-name-step { display: grid; gap: 4px; }
 .lobby-name-count { text-align: end; font-variant-numeric: tabular-nums; }
-.lobby-phone-form p[data-error],
-.lobby-phone-form .lobby-name-count[data-over-limit] { color: #ff9da1; font-weight: 700; }
+.lobby-phone-form p[data-error] { color: #ff9da1; font-weight: 700; }
 
 .lobby-phone-actions {
   display: grid;

@@ -6,7 +6,7 @@ const recoveryMs = 30 * 60_000;
 
 // 開發用資料只存在本機伺服器記憶體。每次開放的場次都有獨立識別碼。
 export function createActivity(now = Date.now, control = {}, hashPassword = (value) => createHash('sha256').update(value).digest(),
-  { game = {}, playerKey = value => value, environment = 'test' } = {}) {
+  { game = {}, playerKey = value => value, environment = 'test', contactStorage } = {}) {
   const players = new Map(game.players);
   const runs = new Map(game.runs);
   let session = control.session ?? null;
@@ -47,11 +47,21 @@ export function createActivity(now = Date.now, control = {}, hashPassword = (val
     }));
   }
 
+  function rememberContact(player, number) {
+    if (contactStorage && !player.adminPhone) {
+      player.adminPhone = contactStorage.seal(number, player.phone);
+      gameChanged = true;
+    }
+  }
+
   function databaseView() {
     return {
       environment,
       totalPlays: plays,
-      players: rankPlayers([...players.values()]).map(({ label, rank, score }) => ({ name: label, rank, score })),
+      players: rankPlayers([...players.values()]).map(({ label, rank, score, phone: id }) => {
+        const phone = contactStorage ? contactStorage.open(players.get(id).adminPhone, id) : id;
+        return { name: label, rank, score, phone: isPlayerPhone(phone) ? phone : null };
+      }),
     };
   }
 
@@ -136,6 +146,7 @@ export function createActivity(now = Date.now, control = {}, hashPassword = (val
         players.set(phone, player);
         gameChanged = true;
       }
+      rememberContact(player, data.phone);
       if (path === '/api/register') return [200, { name: player.name, rankings: rankings(phone) }];
       const id = randomUUID();
       gameChanged = true;
@@ -165,6 +176,7 @@ export function createActivity(now = Date.now, control = {}, hashPassword = (val
           }
           players.set(phone, { phone, name, score: player?.score ?? 0 });
         }
+        rememberContact(players.get(phone), data.phone);
         queued = { phone, deviceQueue: true, expires: 0 };
         runs.set(data.id, queued);
         gameChanged = true;

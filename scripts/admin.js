@@ -21,6 +21,7 @@ let state;
 let busy = false;
 let pendingRefresh;
 let readingData = false;
+let dataAccessRevision = 0;
 let revision = 0;
 let playerRows = [];
 let pages = [];
@@ -57,6 +58,12 @@ function display(next) {
     : '請先產生密碼';
 }
 function showUnavailable(message) {
+  dataAccessRevision++;
+  dataTable.hidden = pagination.hidden = true;
+  dataRows.replaceChildren();
+  playerRows = [];
+  pages = [];
+  dataStatus.textContent = '';
   document.querySelector('#state').textContent = message;
   toggle.disabled = generate.disabled = release.disabled = readData.disabled = true;
   openHint.hidden = true;
@@ -167,6 +174,7 @@ nextPage.onclick = () => {
 
 readData.onclick = async () => {
   if (readingData) return;
+  const access = dataAccessRevision;
   readingData = readData.disabled = true;
   dataStatus.textContent = '讀取中…';
   dataTable.hidden = true;
@@ -180,11 +188,12 @@ readData.onclick = async () => {
       result = actualLocalActivityData('admin/data', result);
     }
     const { players, totalPlays } = result;
+    if (access !== dataAccessRevision) return;
     dataStatus.textContent = `玩家 ${number.format(players.length)} 人，累計遊玩 ${number.format(totalPlays)} 次。`;
     if (players.length) {
-      playerRows = players.map(({ rank, name, score }) => {
+      playerRows = players.map(({ rank, name, phone, score }) => {
         const row = document.createElement('tr');
-        for (const value of [rank, name, number.format(score)]) row.insertCell().textContent = value;
+        for (const value of [rank, name, phone || '—', number.format(score)]) row.insertCell().textContent = value;
         return row;
       });
       pages = [];

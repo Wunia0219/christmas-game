@@ -66,6 +66,19 @@ test('cloud gate persists one binding across competing requests and enforces clo
   const returning = await call('register', { phone });
   assert.equal(returning.name, '聖誕玩家');
   assert.equal(returning.rankings[0].score, 150);
+  assert.deepEqual(Object.keys(returning.rankings[0]).sort(), ['current', 'label', 'rank', 'score']);
+  // Simulate a real pre-upgrade record: the only stored phone identifier is a keyed hash.
+  delete game.players[0][1].adminPhone;
+  const adminData = async () => (await request('admin/data', null, '', true)).json();
+  const beforeView = version;
+  assert.equal((await adminData()).players[0].phone, null);
+  assert.equal(version, beforeView);
+  await call('register', { phone });
+  assert.deepEqual((await adminData()).players[0], { name:'聖誕玩家', phone, rank:1, score:150 });
+  assert.equal((await adminData()).totalPlays, 1);
+  assert.equal(version, beforeView + 1);
+  await call('register', { phone });
+  assert.equal(version, beforeView + 1);
   assert.equal((await call('register', { phone, name: '不同名稱' })).name, returning.name);
   const secondRun = await call('start', { phone });
   assert.equal((await settle(secondRun.id, 210)).current.score, 360);
@@ -101,6 +114,7 @@ test('cloud gate persists one binding across competing requests and enforces clo
   assert.equal(game.plays, baseline+1);
   assert.equal(game.players.find(([,p]) => p.name === offline.name)[1].score, 120);
   assert.ok(!JSON.stringify(game).includes(offline.phone));
+  assert.equal((await adminData()).players.find(p => p.name === offline.name).phone, offline.phone);
   assert.equal((await request('settle-device',offline,winner)).status,403);
 });
 
@@ -148,7 +162,7 @@ test('test and production use separate Firestore documents and the admin viewer 
   assert.equal((await request(stage, 'settle', { id, score: 90 }, player)).status, 200);
   await postAdmin(stage, 'close', session);
   assert.deepEqual(await (await request(stage, 'admin/data')).json(), {
-    environment: 'test', totalPlays: 1, players: [{ name: '測試玩家', rank: 1, score: 90 }],
+    environment: 'test', totalPlays: 1, players: [{ name: '測試玩家', phone, rank: 1, score: 90 }],
   });
   assert.equal((await request(stage, 'admin/data', null, player)).status, 403);
   assert.equal((await request(stage, 'admin/data', {}, {})).status, 405);

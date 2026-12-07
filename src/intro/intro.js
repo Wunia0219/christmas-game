@@ -1,6 +1,7 @@
 import { reducedMotion } from '../shared/motion.js';
 const intro = document.getElementById('entry-intro');
 const scene = document.getElementById('intro-scene');
+const backdrop = document.getElementById('intro-backdrop');
 const header = document.getElementById('intro-header');
 const title = document.getElementById('intro-title');
 const recipients = header.querySelectorAll('.intro-organizations li');
@@ -20,7 +21,14 @@ const flightStagger = 190;
 
 const spriteSheet = new Image();
 spriteSheet.src = new URL('../../assets/sprites/intro-gift-unwrapping-ultra.webp', import.meta.url).href;
-const sheetReady = spriteSheet.decode().catch(() => {});
+// Warm both assets in the authorized lobby. Recheck decoding on each entry.
+function decodeArtwork(retry = false) {
+  return Promise.all([backdrop, spriteSheet].map(image => {
+    if (retry && image.complete && !image.naturalWidth) image.src = image.src;
+    return image.decode();
+  }));
+}
+void decodeArtwork().catch(() => {});
 const sheetScale = `${framesPerSide * 100}%`;
 actor.style.backgroundImage = `url("${spriteSheet.src}")`;
 actor.style.backgroundSize = `${sheetScale} ${sheetScale}`;
@@ -57,6 +65,8 @@ export function openEntryIntro({ onGiftOpen }) {
   let frame;
   let nextFrame;
   let holdTimer;
+  let loadTimer;
+  let shown = false;
   let endHold;
   const held = new Promise((resolve) => {
     endHold = resolve;
@@ -93,18 +103,25 @@ export function openEntryIntro({ onGiftOpen }) {
     if (frame < lastFrame) nextFrame = requestAnimationFrame(step);
   }
 
-  showFrame(reduced ? lastFrame : 0);
-  intro.hidden = false;
-  intro.focus({ preventScroll: true });
-  if (!reduced) {
-    void sheetReady.then(() => {
-      if (!closed) nextFrame = requestAnimationFrame(step);
-    });
-  }
+  // Stay on the painted lobby while waiting. Missing art must never block a run.
+  void Promise.race([
+    decodeArtwork(true).then(() => true, () => false),
+    new Promise(resolve => { loadTimer = setTimeout(resolve, 2500, false); }),
+  ]).then(ready => {
+    clearTimeout(loadTimer);
+    if (closed) return;
+    if (!ready) { endHold(); return; }
+    shown = true;
+    intro.hidden = false;
+    intro.focus({ preventScroll: true });
+    showFrame(reduced ? lastFrame : 0);
+    if (!reduced) nextFrame = requestAnimationFrame(step);
+  });
 
   return {
     held,
     async reveal() {
+      if (!shown || closed) return;
       showFrame(lastFrame);
       const duration = reduced ? 180 : 460;
       const timing = { duration, fill: 'forwards' };
@@ -130,6 +147,7 @@ export function openEntryIntro({ onGiftOpen }) {
     close() {
       closed = true;
       cancelAnimationFrame(nextFrame);
+      clearTimeout(loadTimer);
       clearTimeout(holdTimer);
       endHold();
       intro.hidden = true;

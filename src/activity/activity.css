@@ -82,6 +82,8 @@
 .admin-data-table :is(th, td) { padding: 4px 6px; border-bottom: 1px solid #695e50; overflow-wrap: anywhere; }
 .admin-data-table th { text-align: start; }
 .admin-data-table th:first-child { width: 3.5rem; }
+.admin-data-table th:nth-child(3) { width: 12ch; }
+.admin-data-table td:nth-child(3) { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .admin-data-table th:last-child { width: 7rem; }
 .admin-data-table :is(th, td):last-child { text-align: end; }
 #new-password { display: block; font: 700 1.35rem var(--mono); letter-spacing: .12em; }

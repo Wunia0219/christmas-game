@@ -2,7 +2,7 @@ import { reducedMotion } from '../shared/motion.js';
 import { formatScore, isPlayerPhone } from '../ranking/leaderboard.js';
 import { createLobbyRankings } from '../ranking/lobby-rankings.js';
 import { registerPlayer, readBoard, hasPendingBoard } from '../activity/device-play.js';
-import { checkPlayerName, playerNameLimit } from '../shared/player-name.js';
+import { checkPlayerName, limitPlayerNameEdit, playerNameLimit } from '../shared/player-name.js';
 
 const phone = document.getElementById('player-phone');
 const phoneDialog = document.getElementById('phone-dialog');
@@ -40,10 +40,14 @@ function setPhoneHint(message, isError = false) {
 }
 
 function updatePlayerName() {
+  const edit = limitPlayerNameEdit(name.value, name.selectionEnd ?? name.value.length);
+  if (edit.value !== name.value) {
+    name.value = edit.value;
+    name.setSelectionRange(edit.caret, edit.caret);
+  }
   const validation = checkPlayerName(name.value);
   const error = name.value ? validation.error : '';
-  nameCount.textContent = `${validation.length} / ${playerNameLimit}`;
-  nameCount.toggleAttribute('data-over-limit', validation.length > playerNameLimit);
+  nameCount.textContent = `${edit.length} / ${playerNameLimit}`;
   name.setCustomValidity(error);
   if (error) name.setAttribute('aria-invalid', 'true');
   else name.removeAttribute('aria-invalid');
@@ -57,6 +61,7 @@ function showPlayerNameHint() {
 }
 
 function clearPhoneDraft() {
+  composingName = false;
   lookup?.abort();
   lookup = undefined;
   onPhoneConfirmed = undefined;
@@ -108,10 +113,21 @@ document.getElementById('cancel-phone').addEventListener('click', () => phoneDia
 phoneDialog.addEventListener('close', () => {
   if (!phoneDialog.open) clearPhoneDraft();
 });
-name.addEventListener('input', (event) => {
-  if (!event.isComposing) showPlayerNameHint();
+let composingName = false;
+name.addEventListener('compositionstart', () => { composingName = true; });
+name.addEventListener('beforeinput', (event) => {
+  if (composingName || event.isComposing || !event.cancelable || event.inputType !== 'insertText' || !event.data) return;
+  const { value, selectionStart: start, selectionEnd: end } = name;
+  const next = value.slice(0, start) + event.data + value.slice(end);
+  if (start === end && limitPlayerNameEdit(next, start + event.data.length).value === value) event.preventDefault();
 });
-name.addEventListener('compositionend', showPlayerNameHint);
+name.addEventListener('input', (event) => {
+  if (!composingName && !event.isComposing) showPlayerNameHint();
+});
+name.addEventListener('compositionend', () => {
+  composingName = false;
+  showPlayerNameHint();
+});
 name.addEventListener('invalid', (event) => {
   event.preventDefault();
   setPhoneHint(updatePlayerName().error, true);
@@ -120,7 +136,7 @@ name.addEventListener('invalid', (event) => {
 });
 phone.form.addEventListener('submit', async (event) => {
   event.preventDefault();
-  if (lookup) return;
+  if (lookup || composingName) return;
   const suffix = phoneDigits(phone.value);
   if (!pendingPhone && !suffix) {
     confirmedPlayer = undefined;

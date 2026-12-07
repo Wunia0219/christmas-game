@@ -26,19 +26,22 @@
   animation: intro-appear 160ms ease-out both;
 }
 
-.intro-scene::before, .intro-scene::after {
-  content: '';
+.intro-backdrop, .intro-scene::after {
   position: absolute;
   pointer-events: none;
 }
 
-.intro-scene::before {
+.intro-backdrop {
   z-index: -2;
   inset: 0;
-  background: url('../../assets/backgrounds/intro-gift-room.webp') var(--intro-backdrop-position, center bottom) / cover no-repeat;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: var(--intro-backdrop-position, center bottom);
 }
 
 .intro-scene::after {
+  content: '';
   z-index: -1;
   inset: 0;
   background:

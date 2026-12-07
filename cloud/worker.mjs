@@ -2,6 +2,7 @@ import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
 import { createActivity, isAdminPath } from '../scripts/activity.mjs';
 import { firestore } from './firestore.mjs';
+import { adminPhoneStorage } from './admin-phone.mjs';
 
 const googleKeys = createRemoteJWKSet(new URL('https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com'));
 const cookieName = '__Host-ds_xmas_device';
@@ -72,6 +73,7 @@ export async function activityResponse(request, env, store = firestore(env), ver
     if (device && state.binding?.device === device) lastBoundDevice.set(scope, device);
     const activity = createActivity(Date.now, state, value => mac('password', value), {
       game, environment: env.ACTIVITY_ENVIRONMENT, playerKey: phone => mac('player', phone).toString('hex'),
+      contactStorage: adminPhoneStorage(env.ACTIVITY_SECRET, env.ACTIVITY_ENVIRONMENT),
     });
     if (readingDatabase) return reply(...activity.handle(path, method));
     const before = JSON.stringify(activity.snapshotControl());

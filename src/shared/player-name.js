@@ -4,6 +4,22 @@ export const playerNameLimit = 8;
 
 const characters = new Intl.Segmenter('zh-Hant', { granularity: 'grapheme' });
 
+// Keep the text after the caret when typing or pasting in the middle.
+export function limitPlayerNameEdit(value, caret = value.length) {
+  const first = [];
+  const tail = [];
+  let length = 0;
+  for (const { index, segment } of characters.segment(value)) {
+    length++;
+    if (first.length < playerNameLimit && index < caret) first.push(segment);
+    if (index >= caret && tail.length < playerNameLimit) tail.push(segment);
+  }
+  if (length <= playerNameLimit) return { value, caret, length };
+  const prefix = first.slice(0, playerNameLimit - tail.length).join('');
+  const limited = prefix + tail.join('');
+  return { value: limited, caret: prefix.length, length: Array.from(characters.segment(limited)).length };
+}
+
 export function playerNameKey(name) {
   return name.normalize('NFKC').trim().replace(/\s+/gu, ' ').toLowerCase();
 }
