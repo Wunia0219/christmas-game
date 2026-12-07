@@ -1,5 +1,6 @@
 import { reducedMotion } from '../shared/motion.js';
 import { formatScore, isPlayerPhone } from '../ranking/leaderboard.js';
+import { createLobbyRankings } from '../ranking/lobby-rankings.js';
 import { activityRequest } from '../activity/client.js';
 import { checkPlayerName, playerNameLimit } from '../shared/player-name.js';
 
@@ -154,7 +155,8 @@ phone.form.addEventListener('submit', async (event) => {
     }
     confirmedPlayer = { phone: playerPhone, name: result.name };
     renderPlayerPreview();
-    renderLeaderboard(result.rankings);
+    lobbyRankings.show(result.rankings);
+    if (playerName) lobbyRankings.notify();
     const startGame = onPhoneConfirmed;
     phoneDialog.close();
     clearPhoneDraft();
@@ -228,7 +230,7 @@ let rankingRows = [];
 let continuationRows = [];
 let animation;
 let scrollGeometry;
-export function renderLeaderboard(rankings) {
+function renderLeaderboard(rankings) {
   const [first, ...others] = rankings;
   firstLabel.textContent = others[0]?.rank === 1 ? '並列第 1 名' : '榜首';
   firstScore.textContent = first ? formatScore(first.score) : '';
@@ -307,6 +309,14 @@ function syncLeaderboardScroll() {
 }
 
 document.addEventListener('visibilitychange', syncLeaderboardScroll);
+const lobbyView = document.getElementById('lobby-view');
+export const lobbyRankings = createLobbyRankings({
+  read: () => activityRequest('rankings'),
+  render: renderLeaderboard,
+  visible: () => !document.hidden && !lobbyView.hidden,
+  channel: typeof BroadcastChannel === 'function' ? new BroadcastChannel('ds-xmas-rankings') : null,
+});
+document.addEventListener('visibilitychange', () => { void lobbyRankings.refresh(); });
 reducedMotion.addEventListener('change', syncLeaderboardScroll);
 
 const leaderboardResize = new ResizeObserver(syncLeaderboardScroll);

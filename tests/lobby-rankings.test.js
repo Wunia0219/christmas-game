@@ -1,0 +1,52 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createLobbyRankings } from '../src/ranking/lobby-rankings.js';
+
+test('a change notification refreshes a visible lobby and retains its own player highlight', async () => {
+  const channel = new EventTarget();
+  let notice, rendered;
+  channel.postMessage = data => { notice = data; channel.dispatchEvent(new Event('message')); };
+  const rankings = createLobbyRankings({
+    channel, visible: () => true,
+    read: async () => [{ label: '甲', score: 60 }, { label: '乙', score: 30 }],
+    render: rows => { rendered = rows; },
+  });
+  rankings.show([{ label: '乙', score: 0, current: true }]);
+  rankings.notify();
+  await Promise.resolve();
+  assert.equal(notice, 'changed');
+  assert.deepEqual(rendered.map(row => [row.score, row.current]), [[60, false], [30, true]]);
+});
+
+test('late rankings cannot replace a more recent refresh or player selection', async () => {
+  const pending = [];
+  let rendered;
+  const rankings = createLobbyRankings({
+    visible: () => true, render: rows => { rendered = rows; },
+    read: () => new Promise(resolve => pending.push(resolve)),
+  });
+  const first = rankings.refresh(), second = rankings.refresh();
+  pending[1]([{ label: '甲', score: 90 }]);
+  await second;
+  pending[0]([]);
+  await first;
+  assert.equal(rendered[0].score, 90);
+  const third = rankings.refresh();
+  rankings.show([{ label: '乙', current: true }]);
+  pending[2]([]);
+  await third;
+  assert.equal(rendered[0].label, '乙');
+});
+
+test('a hidden lobby skips reads and catches up when it becomes visible', async () => {
+  let visible = false, reads = 0, rendered;
+  const rankings = createLobbyRankings({
+    visible: () => visible, render: rows => { rendered = rows; },
+    read: async () => { reads++; return [{ label: '甲', score: 120 }]; },
+  });
+  await rankings.refresh();
+  assert.equal(reads, 0);
+  visible = true;
+  await rankings.refresh();
+  assert.equal(rendered[0].score, 120);
+});

@@ -3,7 +3,7 @@ import { activityRequest, session } from './activity/client.js';
 import { bindFullscreen } from './shared/fullscreen.js';
 import { createHeaderDeer } from './game/header-deer.js';
 import { openEntryIntro } from './intro/intro.js';
-import { clearPlayerPhone, getPlayerPhone, openPhoneDialog, renderLeaderboard } from './lobby/lobby.js';
+import { clearPlayerPhone, getPlayerPhone, openPhoneDialog, lobbyRankings } from './lobby/lobby.js';
 import { fadeBackgroundMusic, prepareEntryChime, setBackgroundMusic } from './shared/music.js';
 import { hideSettlement, showSettlement } from './ranking/settlement.js';
 
@@ -20,6 +20,10 @@ const gamePath = new URL(enterGame.href).pathname;
 const lobbyVolume = 0.28;
 const gameMusic = './assets/music/8-ringing_of_bells.mp3';
 const activityError = document.getElementById('activity-error');
+const retry = document.getElementById('settlement-retry');
+const retryButton = retry.querySelector('button');
+// 送分尚未確認，Esc 不應移除本局唯一的重試入口。
+retry.addEventListener('cancel', (event) => event.preventDefault());
 
 bindFullscreen(document.getElementById('lobby-fullscreen'), {
   announcement: document.getElementById('lobby-announcement'),
@@ -47,6 +51,8 @@ function recordPlay() {
 
 function leaveRun() {
   if (!activeRun) return;
+  if (retry.open) retry.close();
+  retryButton.onclick = null;
   clearInterval(activeRun.heartbeat);
   activeRun.settlement?.abort();
   if (!activeRun.result) {
@@ -76,12 +82,16 @@ async function settleRun({ phase, score, presentationReady }) {
     await presentationReady;
     if (signal.aborted) return;
     run.settlement = undefined;
-    const retry = document.getElementById('settlement-retry');
     retry.querySelector('p').textContent = '還沒確認這局的成績。' + error.message;
-    retry.querySelector('button').onclick = () => { retry.close(); void settleRun({ phase, score }); };
+    retryButton.onclick = () => {
+      retryButton.onclick = null;
+      retry.close();
+      if (activeRun === run) void settleRun({ phase, score });
+    };
     retry.showModal();
     return;
   }
+  lobbyRankings.notify();
   if (signal.aborted) return;
   run.result = result;
   clearInterval(run.heartbeat);
@@ -142,10 +152,8 @@ function showCurrentView({ startingGame = false } = {}) {
     leaveRun();
     hideSettlement();
     gameController?.setActive(false);
-    if (settledRows) renderLeaderboard(settledRows);
-    else void activityRequest('rankings').then((rows) => {
-      if (!showingGame && !getPlayerPhone()) renderLeaderboard(rows);
-    }).catch((error) => { activityError.textContent = error.message; });
+    lobbyRankings.show(settledRows || undefined);
+    void lobbyRankings.refresh((error) => { activityError.textContent = error.message; });
     setBackgroundMusic('./assets/music/10-winter_tale.mp3', fadeIn ? 0 : lobbyVolume);
     if (fadeIn) fadeBackgroundMusic(lobbyVolume);
     if (switching) enterGame.focus({ preventScroll: true });
