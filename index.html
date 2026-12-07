@@ -101,7 +101,7 @@
           </div>
         </section>
       </main>
-      <footer class="lobby-version" lang="en">ver 1.0.0</footer>
+      <footer class="lobby-version" lang="en">ver 1.0.1</footer>
       <dialog class="lobby-phone-dialog" id="phone-dialog" aria-labelledby="phone-dialog-title">
         <form method="dialog" class="lobby-phone-form">
           <h2 id="phone-dialog-title">
@@ -118,9 +118,17 @@
           </div>
           <div class="lobby-name-step" id="name-step" hidden>
             <input id="player-name" type="text" autocomplete="off" enterkeyhint="done"
-              aria-describedby="phone-hint player-name-count" disabled />
+              aria-describedby="phone-hint player-name-count nickname-feedback" disabled />
             <p id="player-name-count" class="lobby-name-count"></p>
+            <p id="nickname-feedback" class="field-feedback" role="status" hidden></p>
           </div>
+          <div class="lobby-name-step" id="award-step" hidden>
+            <label for="award-name">真實姓名</label>
+            <input id="award-name" maxlength="64" required disabled autocomplete="off" aria-describedby="award-hint award-feedback" />
+            <p id="award-hint">領獎時會用到你的姓名。排行榜上只會顯示暱稱。</p>
+            <p id="award-feedback" class="field-feedback" role="status" hidden></p>
+          </div>
+          <button type="button" id="alternate-login">忘了手機號碼？改用暱稱</button>
           <div class="lobby-phone-actions">
             <button type="button" id="cancel-phone">取消</button>
             <button type="submit" class="lobby-phone-done">繼續</button>

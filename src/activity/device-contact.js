@@ -1,5 +1,4 @@
-// Keep offline phone numbers out of plaintext browser storage. The key stays in
-// this browser profile and is never sent with the score.
+// 離線身分資料在本機加密，金鑰不隨成績送出。
 let keyPromise;
 function deviceKey() {
   if (keyPromise) return keyPromise;

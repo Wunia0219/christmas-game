@@ -1,3 +1,6 @@
+import { formatAdminPhone, phoneSuffix, phoneConflict, incompletePhone } from '../src/shared/phone.js';
+import { bindAdminPhone } from '../src/shared/admin-phone-input.js';
+import { fieldCheck, showField } from '../src/shared/field-feedback.js';
 const toggle = document.querySelector('#toggle');
 const dialog = document.querySelector('#confirm');
 const error = document.querySelector('#error');
@@ -17,6 +20,30 @@ const previousPage = document.querySelector('#data-previous');
 const nextPage = document.querySelector('#data-next');
 const pageStatus = document.querySelector('#data-page');
 const number = new Intl.NumberFormat('zh-TW');
+const $ = id => document.querySelector('#' + id);
+const editor = $('player-details');
+let editing;
+const editNumber = $('edit-number');
+const showNumber = (message, error) => showField(editNumber, $('edit-number-feedback'), message, error);
+const contactCheck = fieldCheck({
+  read(finished) {
+    if (!editing || !editor.open) return;
+    const suffix = editNumber.value.replaceAll('-', '');
+    if (!suffix && !editing.phone) return;
+    if (!/^\d{8}$/.test(suffix)) return finished ? {message:incompletePhone, error:true} : null;
+    const value = '09' + suffix, playerId = editing.playerId;
+    if (value !== editing.phone) return {key:playerId + '/' + value, playerId, value};
+  },
+  async check({playerId,value}, signal) {
+    const response = await fetch('/api/admin/check-phone', { method:'POST', headers:{'Content-Type':'application/json', ...await adminHeaders()},
+      body:JSON.stringify({playerId,value}), signal:AbortSignal.any([signal,AbortSignal.timeout(4000)]) });
+    if (!response.ok) throw Error();
+    return (await response.json()).matched ? {message:phoneConflict, error:true} : {};
+  },
+  show: showNumber,
+});
+bindAdminPhone(editNumber, {changed: () => contactCheck.schedule(), invalid: message => { contactCheck.reset(); showNumber(message, true); }});
+editNumber.onblur = event => { if (event.relatedTarget !== $('edit-cancel')) contactCheck.schedule(true); };
 let state;
 let busy = false;
 let pendingRefresh;
@@ -39,8 +66,11 @@ function display(next) {
     newPassword.hidden = !next.password;
   }
   state = next;
+  $('login-gate').hidden = true;
+  document.querySelector('.admin-data').hidden = false;
+  document.querySelector('.admin-overview').hidden = next.role === 'staff';
   const hasPassword = Boolean(next.passwordVersion);
-  cloudLogin?.showAccess(true);
+  cloudLogin?.showAccess(true, next.role);
   document.querySelector('#environment').textContent = next.environment === 'production' ? '正式環境' : '測試環境';
   document.querySelector('#state').textContent = next.closing ? '活動即將關閉' : next.session ? '活動已開放' : '活動已關閉';
   document.querySelector('#runs').textContent = '進行中的遊戲：' + next.active + ' 局';
@@ -57,7 +87,16 @@ function display(next) {
     ? (newPassword.hidden ? '密碼已設定' : '現場密碼')
     : '請先產生密碼';
 }
-function showUnavailable(message) {
+function showUnavailable(message, retry = false) {
+  state = undefined;
+  document.querySelector('.admin-overview').hidden = true;
+  document.querySelector('.admin-data').hidden = true;
+  $('login-gate').hidden = false;
+  $('retry-login').hidden = !retry;
+  $('login-state').textContent = message;
+  newPassword.textContent = '';
+  newPassword.hidden = true;
+  if (editor.open) editor.close();
   dataAccessRevision++;
   dataTable.hidden = pagination.hidden = true;
   dataRows.replaceChildren();
@@ -71,11 +110,11 @@ function showUnavailable(message) {
 }
 async function readStatus() {
   if (cloudAdmin && !cloudLogin) {
-    showUnavailable('無法載入 Google 登入，請重新整理再試一次。');
+    showUnavailable('無法載入 Google 登入，請重新整理再試一次。', true);
     return;
   }
   if (cloudLogin && !cloudLogin.signedIn()) {
-    showUnavailable('請用管理員 Google 帳號登入。');
+    showUnavailable('請使用獲授權的 Google 帳號登入。');
     return;
   }
   refreshStatus.disabled = true;
@@ -90,7 +129,7 @@ async function readStatus() {
     const next = await response.json();
     if (before === revision) display(next);
   } catch {
-    if (before === revision) showUnavailable('目前無法讀取活動狀態，請重新整理狀態。');
+    if (before === revision) showUnavailable('目前無法讀取活動資料，請再試一次。', true);
   } finally { refreshStatus.disabled = false; }
 }
 function refresh() {
@@ -181,6 +220,7 @@ readData.onclick = async () => {
   pagination.hidden = true;
   try {
     const response = await fetch('/api/admin/data', { headers: await adminHeaders(), cache: 'no-store', signal: AbortSignal.timeout(8000) });
+    if (response.status === 403) { showUnavailable('這個帳號無法查閱玩家資料，請重新登入。'); return; }
     if (!response.ok) throw Error();
     let result = await response.json();
     if (!cloudAdmin && !response.headers.has('X-Activity-Data')) {
@@ -189,11 +229,31 @@ readData.onclick = async () => {
     }
     const { players, totalPlays } = result;
     if (access !== dataAccessRevision) return;
-    dataStatus.textContent = `玩家 ${number.format(players.length)} 人，累計遊玩 ${number.format(totalPlays)} 次。`;
+    const assigned = players.reduce((sum, player) => sum + (player.playCount ?? 0), 0);
+    const unattributedPlays = result.unattributedPlays ?? Math.max(0, totalPlays - assigned);
+    dataStatus.textContent = `玩家 ${number.format(players.length)} 人，名單合計遊玩 ${number.format(assigned)} 次。`
+      + (unattributedPlays ? `另有 ${number.format(unattributedPlays)} 次舊紀錄無法對應玩家，歷來共 ${number.format(totalPlays)} 次。` : '');
     if (players.length) {
-      playerRows = players.map(({ rank, name, phone, score }) => {
+      playerRows = players.map(player => {
+        const { rank, name, phone, score } = player;
         const row = document.createElement('tr');
-        for (const value of [rank, name, phone || '—', number.format(score)]) row.insertCell().textContent = value;
+        for (const value of [rank, name, player.realName || '未登記', formatAdminPhone(phone) || '—', player.playCount == null ? '—' : number.format(player.playCount), number.format(score)]) row.insertCell().textContent = value;
+        const edit = document.createElement('button');
+        edit.textContent = '編輯';
+        edit.setAttribute('aria-label', '編輯' + name + '的玩家資料');
+        edit.onclick = () => {
+          contactCheck.reset();
+          editing = player;
+          $('edit-title').textContent = name;
+          $('edit-real').textContent = '真實姓名：' + (player.realName || '尚未登記');
+          $('edit-number').setCustomValidity('');
+          $('edit-number').value = phoneSuffix(player.phone || '');
+          $('edit-number').required = Boolean(player.phone);
+          $('edit-note').value = player.note || '';
+          $('edit-error').textContent = '';
+          editor.showModal();
+        };
+        row.insertCell().append(edit);
         return row;
       });
       pages = [];
@@ -205,9 +265,50 @@ readData.onclick = async () => {
     dataStatus.textContent = '無法讀取玩家資料，請重試。';
   } finally {
     readingData = false;
-    readData.disabled = toggle.disabled;
+    readData.disabled = !state;
   }
 };
+editor.onclose = () => {
+  contactCheck.reset();
+  editing = undefined;
+  $('edit-real').textContent = $('edit-number').value = $('edit-note').value = '';
+};
+$('edit-cancel').onclick = () => editor.close();
+$('player-editor').onsubmit = async event => {
+  event.preventDefault();
+  if (!editing || $('edit-save').disabled) return;
+  const player = editing;
+  const patch = { playerId: player.playerId, revision: player.revision };
+  const suffix = $('edit-number').value.replaceAll('-', '');
+  const phone = suffix ? '09' + suffix : '', note = $('edit-note').value.trim();
+  if (phone !== (player.phone || '')) patch.phone = phone;
+  if (note !== (player.note || '')) patch.note = note;
+  if (Object.keys(patch).length === 2) { editor.close(); return; }
+  $('edit-save').disabled = true;
+  editNumber.readOnly = $('edit-note').readOnly = true;
+  try {
+    if ('phone' in patch) {
+      const result = await contactCheck.schedule(true);
+      if (editing !== player || !editor.open || result?.error || editNumber.value.replaceAll('-', '') !== suffix) return;
+    }
+    const response = await fetch('/api/admin/player', { method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...await adminHeaders() },
+      body: JSON.stringify(patch), signal: AbortSignal.timeout(8000) });
+    const result = await response.json();
+    if (!response.ok) throw Error(result.error || '無法儲存，請再試一次。');
+    if (editing === player && editor.open) editor.close();
+    if (state) await readData.onclick();
+  } catch (err) {
+    if (editing === player) {
+      if (err.message === phoneConflict) { contactCheck.reset(); showNumber(err.message, true); }
+      else $('edit-error').textContent = err.message;
+    }
+  } finally {
+    $('edit-save').disabled = false;
+    editNumber.readOnly = $('edit-note').readOnly = false;
+  }
+};
+$('retry-login').onclick = () => cloudAdmin && !cloudLogin ? location.reload() : refresh();
 refreshStatus.onclick = cloudAdmin && !cloudLogin ? () => location.reload() : refresh;
 toggle.onclick = () => change(!state.passwordVersion ? 'password' : state.session && !state.closing ? 'close' : 'open');
 generate.onclick = () => change('password');

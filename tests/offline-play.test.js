@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { createActivity } from '../scripts/activity.mjs';
-import { acknowledge, drain, enqueue, offlineProfile, project, queued } from '../src/activity/outbox.js';
+import { acknowledge, drain, enqueue, project, queued } from '../src/activity/outbox.js';
 import { sealPhone, unsealPhone } from '../src/activity/device-contact.js';
 
 function fixture() {
@@ -47,7 +47,7 @@ test('a lost acknowledgement, another tab and a restarted service credit each of
 });
 test('online starts survive extended outage, abandoned IDs cannot be credited, and old binding is rejected', () => {
   const f = fixture(), record = f.make('麋鹿','0900000007',240);
-  f.call('register',record);
+  f.call('register',{...record,realName:'測試姓名'});
   const start = () => f.call('start',{phone:record.phone,bindingId:f.bindingId})[1].id;
   const abandoned = start(), id = start();
   f.call('leave',{id:abandoned});
@@ -69,11 +69,7 @@ test('an offline batch may recover after scheduled finish and cannot enter a dif
   const g = fixture(), c = g.make('冬雪','0900000046',60);
   g.admin('force'); assert.equal(g.post(c)[0],403);
 });
-test('offline nickname lookup, tie order and isolated activity storage', () => {
-  const profiles = new Map([['0900000041','冬雪']]);
-  assert.deepEqual(offlineProfile('0900000041',undefined,profiles,[],[]),{name:'冬雪'});
-  assert.deepEqual(offlineProfile('0900000042',undefined,profiles,[],[]),{needsName:true});
-  assert.throws(()=>offlineProfile('0900000042','冬雪',profiles,[],[]));
+test('offline tie order and isolated activity storage', () => {
   const board = [{label:'甲',score:120,rank:1},{label:'乙',score:60,rank:2}];
   const result = project(board,{name:'乙',score:60});
   assert.deepEqual(result.rankings.map(r=>[r.label,r.rank]),[['甲',1],['乙',1]]);

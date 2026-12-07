@@ -6,8 +6,14 @@ import { adminPhoneStorage } from './admin-phone.mjs';
 
 const googleKeys = createRemoteJWKSet(new URL('https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com'));
 const cookieName = '__Host-ds_xmas_device';
-// A read-shape hint only. Every response is authorized against the freshly read document.
+// 快取只決定讀取欄位，每次授權仍以最新文件為準。
 const lastBoundDevice = new Map();
+
+export function adminRole(payload, env) {
+  if (payload.email_verified !== true || payload.firebase?.sign_in_provider !== 'google.com' || !payload.email) return false;
+  if (payload.email === env.ADMIN_EMAIL) return 'owner';
+  return payload.email === env.STAFF_EMAIL ? 'staff' : false;
+}
 
 async function isAdmin(request, env) {
   const bearer = request.headers.get('Authorization')?.match(/^Bearer (\S+)$/);
@@ -16,8 +22,7 @@ async function isAdmin(request, env) {
     const { payload } = await jwtVerify(bearer[1], googleKeys, { algorithms: ['RS256'],
       issuer: 'https://securetoken.google.com/' + env.FIREBASE_PROJECT_ID, audience: env.FIREBASE_PROJECT_ID,
       requiredClaims: ['exp', 'iat', 'sub'] });
-    return payload.email_verified === true && payload.email === env.ADMIN_EMAIL &&
-      payload.firebase?.sign_in_provider === 'google.com';
+    return adminRole(payload, env);
   } catch { return false; }
 }
 
@@ -28,7 +33,12 @@ export async function activityResponse(request, env, store = firestore(env), ver
   const headers = new Headers({ 'Cache-Control': 'private, no-store', 'Vary': 'Cookie, Authorization' });
   const reply = (code, data) => Response.json(data, { status: code, headers });
   const adminPath = isAdminPath(path);
-  if (adminPath && !await verifyAdmin(request, env)) return reply(403, { error: '限活動管理員登入。' });
+  const role = adminPath && await verifyAdmin(request, env);
+  if (adminPath && (!role || (role === 'staff' && path === '/api/admin' && method !== 'GET'))) return reply(403, { error: '限活動管理員登入。' });
+  // Staff only need their role and the environment; never issue device credentials.
+  if (role === 'staff' && path === '/api/admin') return reply(200, { role, environment: env.ACTIVITY_ENVIRONMENT });
+  const editingPlayer = path === '/api/admin/player';
+  const checkingContact = path === '/api/admin/check-phone';
   const readingDatabase = path === '/api/admin/data';
   if (readingDatabase && method !== 'GET') return reply(405, { error: '此功能僅供查閱。' });
   if (method === 'POST' && ![url.origin, env.PLAYER_ORIGIN].includes(request.headers.get('Origin'))) {
@@ -61,21 +71,21 @@ export async function activityResponse(request, env, store = firestore(env), ver
       (['/api/settle', '/api/settle-device'].includes(path) && method === 'POST' && state.recoverySession && state.recoverySession === expected));
   const scope = JSON.stringify([env.FIREBASE_PROJECT_ID, env.ACTIVITY_ENVIRONMENT]);
   for (let attempt = 0; attempt < 5; attempt++) {
-    const fullRead = readingDatabase || (adminPath && data.session != null) ||
+    const fullRead = checkingContact || editingPlayer || readingDatabase || (adminPath && data.session != null) ||
       Boolean(isPlayerData && device && lastBoundDevice.get(scope) === device);
     let { state, version, game } = await store.read(fullRead);
     if (isPlayerData && !playerAuthorized(state)) {
       if (lastBoundDevice.get(scope) === device) lastBoundDevice.delete(scope);
       return reply(403, { error: '請使用現場的遊戲電腦。' });
     }
-    const includeGame = !readingDatabase && Boolean((state.session || state.recoverySession) && (isPlayerData || adminPath || state.closing));
+    const includeGame = editingPlayer || !readingDatabase && Boolean((state.session || state.recoverySession) && (isPlayerData || adminPath || state.closing));
     if (includeGame && !fullRead) ({ state, version, game } = await store.read(true));
     if (device && state.binding?.device === device) lastBoundDevice.set(scope, device);
     const activity = createActivity(Date.now, state, value => mac('password', value), {
       game, environment: env.ACTIVITY_ENVIRONMENT, playerKey: phone => mac('player', phone).toString('hex'),
       contactStorage: adminPhoneStorage(env.ACTIVITY_SECRET, env.ACTIVITY_ENVIRONMENT),
     });
-    if (readingDatabase) return reply(...activity.handle(path, method));
+    if (readingDatabase || checkingContact || path === '/api/check-player') return reply(...activity.handle(path, method, data, expected, device));
     const before = JSON.stringify(activity.snapshotControl());
     let throttle = state.throttle ?? null;
     const now = Date.now();

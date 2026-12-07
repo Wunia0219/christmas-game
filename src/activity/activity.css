@@ -81,11 +81,6 @@
 .admin-data-table tbody tr { height: 42px; }
 .admin-data-table :is(th, td) { padding: 4px 6px; border-bottom: 1px solid #695e50; overflow-wrap: anywhere; }
 .admin-data-table th { text-align: start; }
-.admin-data-table th:first-child { width: 3.5rem; }
-.admin-data-table th:nth-child(3) { width: 12ch; }
-.admin-data-table td:nth-child(3) { white-space: nowrap; font-variant-numeric: tabular-nums; }
-.admin-data-table th:last-child { width: 7rem; }
-.admin-data-table :is(th, td):last-child { text-align: end; }
 #new-password { display: block; font: 700 1.35rem var(--mono); letter-spacing: .12em; }
 @media (max-width: 39rem) {
   .activity-admin > .activity-card {
@@ -93,17 +88,42 @@
   }
   #admin-auth { flex-direction: column; align-items: end; gap: 0; }
   .admin-data-table { font-size: .875rem; }
-  .admin-data-table th:first-child { width: 2.6rem; }
-  .admin-data-table th:last-child { width: 5.5rem; }
 }
 @media (max-width: 22.5rem) {
   .activity-admin > .activity-card { gap: 6px; padding: 8px; }
   .admin-overview { gap: 6px; }
   .admin-panel .activity-actions { margin-top: 4px; }
   #device-title { margin-bottom: 2px; }
-  .admin-data-table th:first-child { width: 2.4rem; }
-  .admin-data-table th:last-child { width: 4.5rem; }
 }
 #device-unlock { display: grid; gap: 10px; width: min(100%, 19rem); margin: 0 auto 18px; padding: 20px; background: #162738; border-radius: 10px; }
 #device-unlock input, #device-unlock button { padding: 10px; border-radius: 5px; font: inherit; }
 #device-unlock button { background: #f4d89d; color: #202630; cursor: pointer; }
+
+.activity-card:has(.admin-overview[hidden]) .admin-data { grid-column: 1 / -1; }
+#player-editor { display: grid; gap: 8px; }
+#player-editor input, #player-editor textarea { width: 100%; padding: 8px; font: inherit; }
+#player-editor textarea { resize: vertical; }
+#player-editor .activity-actions { margin-top: 6px; }
+#edit-error { color: #ffc5b6; }
+
+.activity-admin > .activity-card {
+  width: min(100%, 76rem);
+  grid-template: "heading" auto "overview" auto "data" minmax(12rem, 1fr) / minmax(0, 1fr);
+}
+.admin-overview { grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); }
+.activity-admin > .activity-card:has(#login-gate:not([hidden])) {
+  width: min(100%, 32rem); height: auto; grid-template: "heading" auto "login" auto / 1fr;
+}
+#login-gate { grid-area: login; }
+#auth-error:empty { display: none; }
+.activity-card:has(.admin-overview[hidden]):has(.admin-data:not([hidden])) { grid-template-rows: auto 0 minmax(12rem, 1fr); }
+.admin-data-table { min-width: 41rem; }
+.admin-data-table th:first-child { width: 3.5rem; }
+.admin-data-table th:nth-child(4) { width: 8.5rem; }
+.admin-data-table th:nth-child(5), .admin-data-table th:nth-child(6) { width: 6rem; }
+.admin-data-table th:last-child { width: 5rem; }
+.admin-data-table td:nth-child(n+4), .admin-data-table button { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.admin-phone-field { display: flex; align-items: center; background: #0f1d2c; color: #fff0d2; border: 1px solid #748493; border-radius: 5px; padding-inline: 9px; font: 1.1rem var(--mono); }
+.admin-phone-field:focus-within { outline: 2px solid #f4d89d; }
+#player-editor .admin-phone-field input { min-width: 0; padding-inline: 0; background: transparent; color: inherit; border: 0; outline: 0; font: inherit; }
+#edit-phone-help { color: #e4d3b2; }

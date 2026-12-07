@@ -1,5 +1,5 @@
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/12.7.0/firebase-app.js';
-import { getAuth, GoogleAuthProvider, signInWithPopup, signOut } from 'https://www.gstatic.com/firebasejs/12.7.0/firebase-auth.js';
+import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/12.7.0/firebase-auth.js';
 
 const auth = getAuth(initializeApp({
   projectId: 'ds-xmas', authDomain: 'ds-xmas.firebaseapp.com',
@@ -7,6 +7,11 @@ const auth = getAuth(initializeApp({
   appId: '1:818033525589:web:cc6ca8150c0c506bff25dc',
 }));
 await auth.authStateReady();
+// A second tab can sign out or switch accounts while private data is visible.
+const initialUid = auth.currentUser?.uid;
+onAuthStateChanged(auth, user => {
+  if (user?.uid !== initialUid) location.reload();
+});
 const login = document.createElement('button');
 const status = document.createElement('p');
 status.setAttribute('role', 'status');
@@ -15,17 +20,17 @@ const controls = document.querySelector('#admin-auth');
 controls.append(status, login);
 controls.hidden = false;
 let canManage = false;
-export function showAccess(authorized) {
+export function showAccess(authorized, role) {
   canManage = authorized;
   status.hidden = !authorized;
-  status.textContent = authorized ? '管理員已登入' : '';
+  status.textContent = authorized ? (role === 'staff' ? '工作人員已登入' : '管理員已登入') : '';
   login.textContent = authorized ? '登出 Google 帳號'
     : auth.currentUser ? '切換 Google 帳號' : '使用 Google 帳號登入';
 }
 showAccess(false);
 login.onclick = async () => {
   login.disabled = true;
-  const error = document.querySelector('#error');
+  const error = document.querySelector('#auth-error');
   error.textContent = '';
   try {
     if (canManage) await signOut(auth);

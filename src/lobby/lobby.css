@@ -226,7 +226,7 @@
 .lobby-phone-prefix { color: var(--lobby-gold); }
 .player-placeholder { color: #b3a997; }
 
-.lobby-player-trigger, .lobby-phone input, #player-name {
+.lobby-player-trigger, .lobby-phone input, :is(#player-name, #award-name) {
   width: 100%;
   border: 2px solid #4b6273;
   border-radius: 5px;
@@ -310,7 +310,7 @@
 
 .lobby-phone input::placeholder { color: #b3a997; opacity: 1; }
 
-#player-name {
+:is(#player-name, #award-name) {
   min-height: 56px;
   padding-inline: 14px;
   font: inherit;
@@ -565,3 +565,5 @@
   .lobby-leaderboard { grid-template-rows: auto auto auto; }
   .leaderboard-scroll { block-size: auto; contain: none; }
 }
+
+#alternate-login { justify-self: start; padding: 8px 0; min-height: 44px; font: inherit; background: transparent; border: 0; color: var(--lobby-paper); text-decoration: underline; cursor: pointer; }

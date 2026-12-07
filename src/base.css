@@ -52,3 +52,5 @@ h1, h2, h3, p, dl, dd { margin: 0; }
 
 :is(#lobby-view, #game-view) :focus { outline: none; }
 :is(#lobby-view, #game-view) :is(button, a, input) { -webkit-tap-highlight-color: transparent; }
+.field-feedback { font-size: .9375rem; line-height: 1.4; }
+.field-feedback[data-error] { color: #ff9da1; font-weight: 700; }

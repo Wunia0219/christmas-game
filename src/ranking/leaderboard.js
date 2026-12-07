@@ -1,7 +1,8 @@
 import { withStorageLock } from '../shared/storage-lock.js';
 
+import { isPlayerPhone } from '../shared/phone.js';
+
 const storageKey = 'christmas-game:players';
-export const isPlayerPhone = (value) => typeof value === 'string' && /^09\d{8}$/.test(value);
 const format = new Intl.NumberFormat('zh-TW');
 export const formatScore = (score) => format.format(score);
 

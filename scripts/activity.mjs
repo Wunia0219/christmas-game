@@ -1,6 +1,6 @@
 import { createHash, createHmac, randomBytes, randomInt, randomUUID, timingSafeEqual } from 'node:crypto';
-import { addPlayerScore, isPlayerPhone, rankPlayers } from '../src/ranking/leaderboard.js';
-import { checkPlayerName, playerNameKey } from '../src/shared/player-name.js';
+import { addPlayerScore, rankPlayers } from '../src/ranking/leaderboard.js';
+import { playerDirectory } from './player-directory.mjs';
 const activeMs = 90_000;
 const recoveryMs = 30 * 60_000;
 
@@ -13,6 +13,15 @@ export function createActivity(now = Date.now, control = {}, hashPassword = (val
   let recoverySession = control.recoverySession ?? null;
   let closing = control.closing ?? false;
   let plays = game.plays ?? 0;
+  // 舊版只有總次數，須在回執過期前還原可核對的個人次數。
+  if (game.playCountsVersion !== 1 && plays > 0) {
+    const counted = [...runs.values()].filter(r => players.has(r.phone) && (r.launched || r.result?.score > 0));
+    if (counted.length <= plays) {
+      const counts = new Map();
+      for (const r of counted) counts.set(r.phone, (counts.get(r.phone) || 0) + 1);
+      for (const [id, playCount] of counts) players.set(id, { ...players.get(id), playCount });
+    }
+  }
   // A Worker reconstructs one activity per compare-and-set attempt.
   let gameChanged = false;
   function clearRuns() {
@@ -47,20 +56,16 @@ export function createActivity(now = Date.now, control = {}, hashPassword = (val
     }));
   }
 
-  function rememberContact(player, number) {
-    if (contactStorage && !player.adminPhone) {
-      player.adminPhone = contactStorage.seal(number, player.phone);
-      gameChanged = true;
-    }
-  }
+  const directory = playerDirectory(players, playerKey, contactStorage, () => { gameChanged = true; });
 
   function databaseView() {
+    const assigned = [...players.values()].reduce((sum, p) => sum + (p.playCount || 0), 0);
     return {
       environment,
       totalPlays: plays,
+      ...(plays > assigned ? { unattributedPlays: plays - assigned } : {}),
       players: rankPlayers([...players.values()]).map(({ label, rank, score, phone: id }) => {
-        const phone = contactStorage ? contactStorage.open(players.get(id).adminPhone, id) : id;
-        return { name: label, rank, score, phone: isPlayerPhone(phone) ? phone : null };
+        return { playerId: id, name: label, rank, score, playCount: players.get(id).playCount || 0, ...directory.details(players.get(id)) };
       }),
     };
   }
@@ -69,10 +74,13 @@ export function createActivity(now = Date.now, control = {}, hashPassword = (val
     if (path === '/api/admin/data') {
       return method === 'GET' ? [200, databaseView()] : [405, { error: '此功能僅供查閱。' }];
     }
+    if (path === '/api/admin/check-phone') return method === 'POST'
+      ? directory.check({ field: 'phone', value: data.value }, data.playerId) : [405, { error:'不支援的操作' }];
+    if (path === '/api/admin/player') return method === 'POST' ? directory.edit(data) : [405, { error:'不支援的操作' }];
     const active = activeCount();
     const status = () => ({ session, closing });
     const authorized = Boolean(binding && binding.device === device);
-    const admin = () => ({ ...status(), environment, active: activeCount(), passwordVersion, bindingId: binding?.id ?? null });
+    const admin = () => ({ ...status(), role: 'owner', environment, active: activeCount(), passwordVersion, bindingId: binding?.id ?? null });
     if (path === '/api/status' && method === 'GET') {
       return [200, { ...status(), ...(recoverySession && authorized ? { recoverySession } : {}),
         ...(authorized && (session || recoverySession) ? { bindingId: binding.id } : {}),
@@ -126,27 +134,13 @@ export function createActivity(now = Date.now, control = {}, hashPassword = (val
     if (path === '/api/board' && method === 'GET') return [200, { rankings: rankings(), totalPlays: plays }];
     if (path === '/api/rankings' && method === 'GET') return [200, rankings()];
     if (method !== 'POST') return [405, { error: '不支援的操作' }];
+    if (path === '/api/check-player') return ['nickname', 'realName'].includes(data.field)
+      ? directory.check(data) : [400, { error:'請確認輸入的內容。' }];
     if (path === '/api/register' || path === '/api/start') {
       if (closing) return [409, { error: '活動快結束了，現在不能開新的一局。' }];
-      if (!isPlayerPhone(data.phone)) return [400, { error: '請輸入 09 開頭的 10 碼手機號碼。' }];
-      const phone = playerKey(data.phone);
-      let player = players.get(phone);
-      if (!player?.name) {
-        if (path === '/api/start') return [409, { error: '請先取個暱稱。' }];
-        if (data.name === undefined) return [200, { needsName: true }];
-        const { name, error } = checkPlayerName(data.name);
-        if (error) return [400, { error }];
-        const nameKey = playerNameKey(name);
-        for (const { name: registeredName } of players.values()) {
-          if (registeredName && playerNameKey(registeredName) === nameKey) {
-            return [409, { error: '這個暱稱有人用了，換一個試試。' }];
-          }
-        }
-        player = { ...player, phone, name, score: player?.score ?? 0 };
-        players.set(phone, player);
-        gameChanged = true;
-      }
-      rememberContact(player, data.phone);
+      const [code, player] = directory.register(data, { start: path === '/api/start' });
+      if (code !== 200 || !player.phone) return [code, player];
+      const phone = player.phone;
       if (path === '/api/register') return [200, { name: player.name, rankings: rankings(phone) }];
       const id = randomUUID();
       gameChanged = true;
@@ -161,22 +155,9 @@ export function createActivity(now = Date.now, control = {}, hashPassword = (val
       if (!queued) {
         if (!/^offline-[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(data.id))
           return [410, { error: '這一局不計分。' }];
-        if (!isPlayerPhone(data.phone)) return [400, { error: '請確認手機號碼。' }];
-        const phone = playerKey(data.phone);
-        let player = players.get(phone);
-        if (!player?.name) {
-          const checked = checkPlayerName(data.name);
-          if (checked.error) return [400, { error: checked.error }];
-          let name = checked.name;
-          const taken = new Set([...players.values()].filter(p => p.name).map(p => playerNameKey(p.name)));
-          // 多個分頁離線時可能選到同名，保留兩位玩家及各自的成績。
-          const chars = [...new Intl.Segmenter('zh-Hant', { granularity: 'grapheme' }).segment(name)].map(c => c.segment);
-          for (let n = 2; taken.has(playerNameKey(name)); n++) {
-            name = chars.slice(0, 8 - String(n).length).join('') + n;
-          }
-          players.set(phone, { phone, name, score: player?.score ?? 0 });
-        }
-        rememberContact(players.get(phone), data.phone);
+        const [code, player] = directory.register(data, { offline: true });
+        if (code !== 200 || !player.phone) return [400, {error:player.error || '找不到這位玩家。'}];
+        const phone = player.phone;
         queued = { phone, deviceQueue: true, expires: 0 };
         runs.set(data.id, queued);
         gameChanged = true;
@@ -211,7 +192,10 @@ export function createActivity(now = Date.now, control = {}, hashPassword = (val
       gameChanged = true;
       addPlayerScore(player, data.score, players.values());
       // 舊版本發過球的場次已經計入歷史總數。
-      if (data.score > 0 && !run.launched) plays++;
+      if (data.score > 0 && !run.launched) {
+        player.playCount = (player.playCount || 0) + 1;
+        plays++;
+      }
       const rows = rankings(run.phone);
       const currentIndex = rows.findIndex((row) => row.current);
       const current = { ...rows[currentIndex], position: currentIndex + 1 };
@@ -226,7 +210,7 @@ export function createActivity(now = Date.now, control = {}, hashPassword = (val
     return { session, recoverySession, closing, passwordHash: passwordHash?.toString('hex') ?? null, passwordVersion, binding };
   }
   function snapshotGame() {
-    return { plays, players: [...players], runs: [...runs] };
+    return { playCountsVersion: 1, plays, players: [...players], runs: [...runs] };
   }
   return { handle, snapshotControl, snapshotGame, hasGameChanges: () => gameChanged };
 }
@@ -250,7 +234,7 @@ function browserDevice(request, response, issue) {
 }
 
 export function isAdminPath(path) {
-  return path === '/api/admin' || path === '/api/admin/data';
+  return path === '/api/admin' || path === '/api/admin/data' || path === '/api/admin/player' || path === '/api/admin/check-phone';
 }
 
 export async function serveApi(request, response, activity, path) {

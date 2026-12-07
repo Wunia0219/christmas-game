@@ -11,7 +11,9 @@
       <div><h1>活動管理</h1><p id="environment"></p></div>
       <div id="admin-auth" hidden></div>
     </header>
-    <div class="admin-overview">
+    <section id="login-gate" aria-label="後台登入"><p id="login-state" role="status">正在確認登入狀態…</p><button id="retry-login" hidden>重新整理</button></section>
+    <p id="auth-error" role="alert"></p>
+    <div class="admin-overview" hidden>
       <section class="admin-panel" aria-label="活動狀態">
         <div class="admin-state-line"><p id="state" role="status">讀取中…</p><p id="runs"></p></div>
         <div class="activity-actions">
@@ -36,12 +38,12 @@
         </div>
       </section>
     </div>
-    <section class="admin-panel admin-data" aria-labelledby="data-title">
+    <section class="admin-panel admin-data" hidden aria-labelledby="data-title">
       <div class="admin-data-heading"><h2 id="data-title">資料庫</h2><button id="read-data" disabled>查閱玩家資料</button></div>
       <p id="data-status" role="status"></p>
       <div id="data-table-region">
         <table id="data-table" class="admin-data-table" aria-labelledby="data-title" hidden>
-          <thead><tr><th scope="col">名次</th><th scope="col">玩家</th><th scope="col">手機號碼</th><th scope="col">累計分數</th></tr></thead>
+          <thead><tr><th scope="col">名次</th><th scope="col">暱稱</th><th scope="col">真實姓名</th><th scope="col">手機號碼</th><th scope="col">遊玩次數</th><th scope="col">累計分數</th><th scope="col">資料</th></tr></thead>
           <tbody></tbody>
         </table>
       </div>
@@ -51,6 +53,20 @@
         <button type="button" id="data-next">下一頁</button>
       </nav>
     </section>
+    <dialog id="player-details" aria-labelledby="edit-title">
+      <form id="player-editor">
+        <h2 id="edit-title">玩家資料</h2>
+        <p id="edit-real"></p>
+        <label for="edit-number">手機號碼</label>
+        <div class="admin-phone-field"><span aria-hidden="true">09</span><input id="edit-number" type="tel" inputmode="numeric" autocomplete="off" pattern="[0-9]{2}-[0-9]{3}-[0-9]{3}" placeholder="XX-XXX-XXX" aria-describedby="edit-phone-help edit-number-feedback" /></div>
+        <small id="edit-phone-help">輸入後 8 碼，也可以貼上完整手機號碼。</small>
+        <p id="edit-number-feedback" class="field-feedback" role="status" hidden></p>
+        <label for="edit-note">備註</label>
+        <textarea id="edit-note" maxlength="200" rows="3"></textarea>
+        <p id="edit-error" role="alert"></p>
+        <div class="activity-actions"><button type="button" id="edit-cancel">取消</button><button id="edit-save" type="submit">儲存</button></div>
+      </form>
+    </dialog>
     <dialog id="confirm" aria-labelledby="warning">
       <h2 id="warning">有玩家正在遊玩</h2>
       <p>立即關閉會取消本局。等結算後關閉會先停止開新局。</p>

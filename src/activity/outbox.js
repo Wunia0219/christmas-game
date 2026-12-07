@@ -1,10 +1,9 @@
 import { rankSortedPlayers } from '../ranking/leaderboard.js';
-import { playerNameKey } from '../shared/player-name.js';
 
 const prefix = 'ds-xmas:outbox:';
 const keyFor = r => prefix + r.session + ':' + r.bindingId + ':' + r.id;
 
-// One key per finished game so simultaneous tabs cannot overwrite another game.
+// 每場獨立儲存，避免分頁互相覆寫。
 export function enqueue(record, storage = globalThis.localStorage) {
   storage.setItem(keyFor(record), JSON.stringify(record));
 }
@@ -13,7 +12,6 @@ export function queued(session, bindingId, storage = globalThis.localStorage) {
   const scope = prefix + session + ':' + bindingId + ':';
   for (const key of Object.keys(storage)) {
     if (!key.startsWith(scope)) continue;
-    // A damaged record stays on the device and cannot stop the other games.
     try {
       const item = JSON.parse(storage.getItem(key));
       if (item && !item.blocked && key === keyFor(item)) items.push(item);
@@ -37,7 +35,7 @@ export async function drain(records, send, accepted, rejected) {
   }
 }
 
-// Preserve the last confirmed order for ties. A player arriving at a tied score comes last.
+// 同分時保留順序，新達分的玩家排在最後。
 export function project(board, { name, score }) {
   const others = board.filter(row => row.label !== name).map(row => ({ ...row, current: false }));
   const existing = board.find(row => row.label === name);
@@ -49,15 +47,4 @@ export function project(board, { name, score }) {
     before.map(row => ({ ...row, current: row.label === name }));
   const index = rankings.findIndex(row => row.current);
   return { previous, score, current: { ...rankings[index], position: index + 1 }, rankings, provisional: true };
-}
-
-export function offlineProfile(phone, name, profiles, records, board) {
-  const known = profiles.get(phone) || records.find(r => r.phone === phone)?.name;
-  if (known) return { name: known };
-  if (!name) return { needsName: true };
-  if ([...board.map(r => r.label), ...profiles.values(), ...records.map(r => r.name)]
-    .some(n => n && playerNameKey(n) === playerNameKey(name))) {
-    throw Error('這個暱稱有人用了，換一個試試。');
-  }
-  return { name };
 }

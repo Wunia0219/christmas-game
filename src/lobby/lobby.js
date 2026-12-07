@@ -1,8 +1,11 @@
+import { formatPhoneEdit, isPlayerPhone, phoneDigits, skipPhoneSeparator, incompletePhone } from '../shared/phone.js';
 import { reducedMotion } from '../shared/motion.js';
-import { formatScore, isPlayerPhone } from '../ranking/leaderboard.js';
+import { formatScore } from '../ranking/leaderboard.js';
 import { createLobbyRankings } from '../ranking/lobby-rankings.js';
-import { registerPlayer, readBoard, hasPendingBoard } from '../activity/device-play.js';
-import { checkPlayerName, limitPlayerNameEdit, playerNameLimit } from '../shared/player-name.js';
+import { registerPlayer, readBoard, hasPendingBoard, checkPlayerField } from '../activity/device-play.js';
+import { awardRequired, cleanAwardName } from '../shared/award-name.js';
+import { fieldCheck, showField } from '../shared/field-feedback.js';
+import { nicknameTaken, checkPlayerName, limitPlayerNameEdit, playerNameLimit } from '../shared/player-name.js';
 
 const phone = document.getElementById('player-phone');
 const phoneDialog = document.getElementById('phone-dialog');
@@ -13,17 +16,52 @@ const phoneTitle = document.getElementById('phone-step-title');
 const nameTitle = document.getElementById('name-step-title');
 const nameStep = document.getElementById('name-step');
 const name = document.getElementById('player-name');
+const award = document.getElementById('award-name');
+const awardStep = document.getElementById('award-step');
+const cancel = document.getElementById('cancel-phone');
+const alternate = document.getElementById('alternate-login');
+let mode = 'phone';
 const nameCount = document.getElementById('player-name-count');
 const submit = phone.form.querySelector('button[type="submit"]');
 const phoneViewport = window.visualViewport;
 const defaultPhoneHint = phoneHint.textContent;
-const playerNameHint = '排行榜上會顯示這個暱稱。';
-const phoneDigits = (value) => value.normalize('NFKC').replace(/\D/g, '');
-const formatPhoneDigits = (digits) => [digits.slice(0, 2), digits.slice(2, 5), digits.slice(5, 8)].filter(Boolean).join('-');
+const playerNameHint = '暱稱登記後就不能改了。';
 let confirmedPlayer;
 let onPhoneConfirmed;
 let pendingPhone = '';
 let lookup;
+let composingAward = false;
+function watchName(input, field, hintId) {
+  const hint = document.getElementById(hintId);
+  const show = (message, error) => showField(input, hint, message, error);
+  const watcher = fieldCheck({
+    read(finished) {
+      if (!phoneDialog.open || input.disabled || (field === 'nickname' ? composingName || mode === 'nick-new' : composingAward)) return;
+      const value = input.value.trim();
+      if (!value) return finished ? {message: field === 'nickname' ? '請輸入暱稱。' : awardRequired, error: true} : null;
+      const invalid = field === 'realName' ? !cleanAwardName(value) && '請重新輸入姓名。'
+        : mode !== 'lookup' && checkPlayerName(value).error;
+      if (invalid) return {message: invalid, error: true};
+      return {key: mode + '/' + value, value, entryMode: mode};
+    },
+    async check({value, entryMode}, signal) {
+      const {matched, offline} = await checkPlayerField(field, value, signal);
+      if (matched && field === 'realName') return {message: '有其他玩家和你同名。姓名沒打錯就可以繼續。', sameName: true};
+      if (matched && entryMode === 'lookup') return {message: '找到這個暱稱了，可以繼續。'};
+      if (matched) return {message: nicknameTaken, error: true};
+      if (offline) return {message: '目前離線，只能核對這台電腦上的資料。'};
+      return {};
+    },
+    show,
+  });
+  input.addEventListener('blur', event => {
+    // 返回時不要顯示提示，以免按鈕在觸控中移位。
+    if (!lookup && input.value.trim() && event.relatedTarget !== cancel && event.relatedTarget !== alternate) watcher.schedule(true);
+  });
+  return {...watcher, show};
+}
+const nicknameCheck = watchName(name, 'nickname', 'nickname-feedback');
+const awardCheck = watchName(award, 'realName', 'award-feedback');
 
 export function getPlayer() {
   return confirmedPlayer;
@@ -40,6 +78,10 @@ function setPhoneHint(message, isError = false) {
 }
 
 function updatePlayerName() {
+  if (mode === 'lookup') {
+    name.setCustomValidity('');
+    return { name: name.value.trim() };
+  }
   const edit = limitPlayerNameEdit(name.value, name.selectionEnd ?? name.value.length);
   if (edit.value !== name.value) {
     name.value = edit.value;
@@ -49,18 +91,28 @@ function updatePlayerName() {
   const error = name.value ? validation.error : '';
   nameCount.textContent = `${edit.length} / ${playerNameLimit}`;
   name.setCustomValidity(error);
-  if (error) name.setAttribute('aria-invalid', 'true');
-  else name.removeAttribute('aria-invalid');
   return validation;
 }
 
 function showPlayerNameHint() {
-  const { error } = updatePlayerName();
-  if (name.value && error) setPhoneHint(error, true);
-  else setPhoneHint(playerNameHint);
+  updatePlayerName();
+  setPhoneHint(mode === 'lookup' ? '玩過的話，輸入上次的暱稱。第一次玩，可以自己取一個。' : playerNameHint);
+  nicknameCheck.schedule();
 }
 
 function clearPhoneDraft() {
+  nicknameCheck.reset();
+  awardCheck.reset();
+  composingAward = false;
+  mode = 'phone';
+  cancel.textContent = '取消';
+  award.value = '';
+  award.readOnly = false;
+  award.disabled = awardStep.hidden = true;
+  alternate.hidden = alternate.disabled = false;
+  alternate.textContent = '忘了手機號碼？改用暱稱';
+  nameCount.hidden = false;
+  nameTitle.textContent = '取個暱稱';
   composingName = false;
   lookup?.abort();
   lookup = undefined;
@@ -109,14 +161,40 @@ window.addEventListener('pagehide', clearPlayerPhone);
 window.addEventListener('pageshow', (event) => {
   if (event.persisted) clearPlayerPhone();
 });
-document.getElementById('cancel-phone').addEventListener('click', () => phoneDialog.close());
+cancel.addEventListener('click', () => {
+  if (mode !== 'nick-new' && mode !== 'phone-new') { phoneDialog.close(); return; }
+  const wasNick = mode === 'nick-new', oldName = name.value, oldPhone = phone.value, callback = onPhoneConfirmed;
+  clearPhoneDraft();
+  onPhoneConfirmed = callback;
+  phone.required = Boolean(callback);
+  if (wasNick) { alternate.click(); name.value = oldName; name.select(); }
+  else { phone.value = oldPhone; phone.focus(); phone.select(); }
+});
 phoneDialog.addEventListener('close', () => {
   if (!phoneDialog.open) clearPhoneDraft();
 });
 let composingName = false;
-name.addEventListener('compositionstart', () => { composingName = true; });
+alternate.onclick = () => {
+  if (lookup) return;
+  const callback = onPhoneConfirmed;
+  const switchToName = mode === 'phone';
+  clearPhoneDraft();
+  onPhoneConfirmed = callback;
+  phone.required = Boolean(callback);
+  if (!switchToName) { phone.focus(); return; }
+  mode = 'lookup';
+  phone.disabled = phoneStep.hidden = phoneTitle.hidden = true;
+  name.required = true;
+  name.disabled = nameStep.hidden = nameTitle.hidden = false;
+  nameCount.hidden = true;
+  nameTitle.textContent = '輸入暱稱';
+  alternate.textContent = '改用手機號碼';
+  showPlayerNameHint();
+  name.focus();
+};
+name.addEventListener('compositionstart', () => { composingName = true; nicknameCheck.reset(); });
 name.addEventListener('beforeinput', (event) => {
-  if (composingName || event.isComposing || !event.cancelable || event.inputType !== 'insertText' || !event.data) return;
+  if (mode === 'lookup' || composingName || event.isComposing || !event.cancelable || event.inputType !== 'insertText' || !event.data) return;
   const { value, selectionStart: start, selectionEnd: end } = name;
   const next = value.slice(0, start) + event.data + value.slice(end);
   if (start === end && limitPlayerNameEdit(next, start + event.data.length).value === value) event.preventDefault();
@@ -128,86 +206,109 @@ name.addEventListener('compositionend', () => {
   composingName = false;
   showPlayerNameHint();
 });
+award.addEventListener('compositionstart', () => { composingAward = true; awardCheck.reset(); });
+award.addEventListener('compositionend', () => { composingAward = false; awardCheck.schedule(); });
+award.addEventListener('input', event => { if (!composingAward && !event.isComposing) awardCheck.schedule(); });
+award.addEventListener('invalid', event => {
+  event.preventDefault();
+  awardCheck.show(awardRequired, true);
+  award.focus({ preventScroll: true });
+});
 name.addEventListener('invalid', (event) => {
   event.preventDefault();
-  setPhoneHint(updatePlayerName().error, true);
-  name.setAttribute('aria-invalid', 'true');
+  nicknameCheck.show(updatePlayerName().error || '請輸入暱稱。', true);
   name.focus({ preventScroll: true });
 });
 phone.form.addEventListener('submit', async (event) => {
   event.preventDefault();
-  if (lookup || composingName) return;
+  if (lookup || composingName || composingAward) return;
   const suffix = phoneDigits(phone.value);
-  if (!pendingPhone && !suffix) {
+  if (mode === 'phone' && !suffix) {
     confirmedPlayer = undefined;
     renderPlayerPreview();
     phoneDialog.close();
     return;
   }
   const playerPhone = pendingPhone || `09${suffix}`;
-  if (!isPlayerPhone(playerPhone)) return;
-  const playerName = pendingPhone ? updatePlayerName() : null;
-  if (playerName?.error) {
-    name.reportValidity();
-    return;
+  const viaPhone = mode === 'phone' || mode === 'phone-new';
+  if (viaPhone && !isPlayerPhone(playerPhone)) return;
+  const creating = !award.disabled;
+  const playerName = mode === 'phone' ? null : updatePlayerName();
+  if (playerName?.error) { name.reportValidity(); return; }
+  const data = viaPhone ? { phone: playerPhone } : { loginName: playerName.name };
+  if (creating) {
+    data.realName = award.value.trim();
+    if (!cleanAwardName(data.realName)) { awardCheck.schedule(true); award.focus(); return; }
+    if (viaPhone && name.getAttribute('aria-invalid') === 'true') { name.focus(); return; }
+    if (viaPhone) data.name = playerName.name;
   }
   const request = new AbortController();
   lookup = request;
-  phone.readOnly = name.readOnly = submit.disabled = true;
+  phone.readOnly = name.readOnly = award.readOnly = alternate.disabled = submit.disabled = true;
   try {
-    const data = playerName ? { phone: playerPhone, name: playerName.name } : { phone: playerPhone };
+    if (creating) {
+      const hadNotice = !document.getElementById('award-feedback').hidden;
+      const [nick, real] = await Promise.all([viaPhone && nicknameCheck.schedule(true), awardCheck.schedule(true)]);
+      if (lookup !== request || !phoneDialog.open || nick?.error || (real?.sameName && !hadNotice)) return;
+    }
     const result = await registerPlayer(data, {
       signal: AbortSignal.any([request.signal, AbortSignal.timeout(8000)]),
     });
     if (lookup !== request || !phoneDialog.open) return;
-    if (result.needsName) {
-      pendingPhone = playerPhone;
+    if (result.needsName || result.needsRealName) {
+      nicknameCheck.reset();
+      awardCheck.reset();
+      mode = viaPhone ? 'phone-new' : 'nick-new';
+      pendingPhone = viaPhone ? playerPhone : '';
       phone.disabled = phoneStep.hidden = phoneTitle.hidden = true;
       name.disabled = nameStep.hidden = nameTitle.hidden = false;
       name.required = true;
-      showPlayerNameHint();
+      award.disabled = awardStep.hidden = false;
+      nameCount.hidden = false;
+      alternate.hidden = true;
+      cancel.textContent = '上一步';
+      nameTitle.textContent = viaPhone ? '取個暱稱' : '確認新暱稱';
+      updatePlayerName();
+      setPhoneHint(viaPhone ? playerNameHint : result.offline ? '這台電腦找不到這個暱稱。新暱稱登記後就不能改了。' : '找不到這個暱稱。新暱稱登記後就不能改了。');
       submit.textContent = onPhoneConfirmed ? '開始遊戲' : '完成';
-      name.focus({ preventScroll: true });
+      (viaPhone ? name : award).focus({ preventScroll: true });
       return;
     }
-    confirmedPlayer = { phone: playerPhone, name: result.name, offline: result.offline };
+    confirmedPlayer = { name: result.name, identity: result.identity || { loginName: result.name }, offline: result.offline };
     renderPlayerPreview();
     lobbyRankings.show(result.rankings);
-    if (playerName) lobbyRankings.notify();
+    if (creating) lobbyRankings.notify();
     const startGame = onPhoneConfirmed;
     phoneDialog.close();
     clearPhoneDraft();
     startGame?.();
   } catch (error) {
-    if (lookup === request) setPhoneHint(error.message, true);
+    if (lookup === request) {
+      if (mode === 'phone-new' && error.message.includes('暱稱')) { nicknameCheck.reset(); nicknameCheck.show(error.message, true); }
+      else if (creating && error.message.includes('姓名')) { awardCheck.reset(); awardCheck.show(error.message, true); }
+      else setPhoneHint(error.message, true);
+    }
   } finally {
     if (lookup === request) {
       lookup = undefined;
-      phone.readOnly = name.readOnly = submit.disabled = false;
+      phone.readOnly = award.readOnly = alternate.disabled = submit.disabled = false;
+      name.readOnly = mode === 'nick-new';
     }
   }
 });
 
 function formatPhoneSuffix() {
-  const { value, selectionStart } = phone;
-  const enteredDigits = phoneDigits(value);
-  const prefixLength = isPlayerPhone(enteredDigits) ? 2 : 0;
-  // 保留開頭 09，等十碼輸完再移除。
-  const digits = enteredDigits.slice(prefixLength, enteredDigits.startsWith('09') ? 10 : 8);
-  const formatted = formatPhoneDigits(digits) + digits.slice(8);
-  if (value === formatted) return;
-
-  const enteredBeforeCaret = phoneDigits(value.slice(0, selectionStart)).length - prefixLength;
-  const digitsBeforeCaret = Math.max(0, Math.min(enteredBeforeCaret, digits.length));
-  const caret = digitsBeforeCaret + Number(digitsBeforeCaret > 2) + Number(digitsBeforeCaret > 5);
-  phone.value = formatted;
-  phone.setSelectionRange(caret, caret);
+  const edit = formatPhoneEdit(phone.value, phone.selectionStart, true);
+  if (phone.value !== edit.value) {
+    phone.value = edit.value;
+    phone.setSelectionRange(edit.caret, edit.caret);
+  }
 }
 
 phone.addEventListener('invalid', (event) => {
   event.preventDefault();
   phone.setAttribute('aria-invalid', 'true');
-  setPhoneHint(phone.value ? '請輸入手機號碼的後 8 碼。' : '請輸入手機號碼。', true);
+  setPhoneHint(phone.value ? incompletePhone : '請輸入手機號碼。', true);
   phone.focus({ preventScroll: true });
 });
 function clearPhoneError() {
@@ -221,17 +322,7 @@ phone.addEventListener('input', (event) => {
 });
 phone.addEventListener('compositionend', formatPhoneSuffix);
 
-phone.addEventListener('beforeinput', (event) => {
-  const { value, selectionStart, selectionEnd } = phone;
-  if (!event.cancelable || event.isComposing || selectionStart !== selectionEnd) return;
-
-  // 刪除時跳過自動插入的連字號。
-  if (event.inputType === 'deleteContentBackward' && value[selectionStart - 1] === '-') {
-    phone.setSelectionRange(selectionStart - 2, selectionStart);
-  } else if (event.inputType === 'deleteContentForward' && value[selectionStart] === '-') {
-    phone.setSelectionRange(selectionStart, selectionStart + 2);
-  }
-});
+phone.addEventListener('beforeinput', event => skipPhoneSeparator(phone, event));
 
 phone.addEventListener('paste', (event) => {
   if (!event.clipboardData) return;

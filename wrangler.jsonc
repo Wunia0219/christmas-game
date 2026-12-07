@@ -13,6 +13,7 @@
     "ACTIVITY_ENVIRONMENT": "test",
     "FIREBASE_PROJECT_ID": "ds-xmas",
     "FIREBASE_API_KEY": "AIzaSyDJbHfSeeiA3PKuMtO9R4kmO_J0HGAfTIQ",
+    "STAFF_EMAIL": "giraffe.dongshi.hyper@gmail.com",
     "ADMIN_EMAIL": "nini900219@gmail.com"
   },
   "env": {
@@ -22,6 +23,7 @@
       "vars": {
         "ACTIVITY_ENVIRONMENT": "production",
         "FIREBASE_PROJECT_ID": "ds-xmas",
+        "STAFF_EMAIL": "giraffe.dongshi.hyper@gmail.com",
         "ADMIN_EMAIL": "nini900219@gmail.com",
         "PLAYER_ORIGIN": "https://ds-xmas.netlify.app"
       }

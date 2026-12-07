@@ -39,3 +39,5 @@ export function checkPlayerName(value) {
   }
   return { name, length, error };
 }
+
+export const nicknameTaken = '這個暱稱有人用了，換一個試試。';
