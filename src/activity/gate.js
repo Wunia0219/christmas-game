@@ -1,4 +1,5 @@
 import { activityRequest, joinSession, session } from './client.js';
+import { observeStatus, disconnected, hasQueue } from './device-play.js';
 import { findFinished } from './pending-score.js';
 
 const gate = document.getElementById('activity-gate');
@@ -60,6 +61,7 @@ async function refreshActivity() {
     if (!response.ok) throw Error('offline');
     state = await response.json();
   } catch {
+    disconnected();
     if (!session) {
       showGate({ session: null, bound: false });
       title.textContent = '暫時連不上遊戲';
@@ -68,13 +70,17 @@ async function refreshActivity() {
     return;
   }
   const recovery = state.recoverySession;
+  observeStatus(state);
+  if (session && (state.session === session || recovery === session)) {
+    await app?.syncFinished();
+  }
   if (session && recovery === session && app?.hasRecoveringRun()) return;
   if (session && (session !== state.session || !state.authorized)) {
     if (!state.session && await app?.isClosingAfterSettlement()) return;
     location.replace('/');
     return;
   }
-  const resume = !session && recovery && findFinished(recovery);
+  const resume = !session && recovery && (findFinished(recovery) || hasQueue(recovery, state.bindingId));
   if (!state.authorized && !resume) showGate(state);
   if (session || (!resume && (!state.session || !state.authorized))) return;
 

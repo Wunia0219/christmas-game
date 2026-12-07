@@ -27,7 +27,7 @@ export function createActivity(now = Date.now, control = {}, hashPassword = (val
   function activeCount() {
     let count = 0;
     for (const [id, run] of runs) {
-      if ((run.recoverUntil ?? run.expires) <= now()) runs.delete(id);
+      if (!run.deviceQueue && (run.recoverUntil ?? run.expires) <= now()) runs.delete(id);
       else if (run.expires > now() && !run.result) count++;
     }
     if (closing && !count) close(true);
@@ -58,6 +58,7 @@ export function createActivity(now = Date.now, control = {}, hashPassword = (val
     const admin = () => ({ ...status(), environment, active: activeCount(), passwordVersion, bindingId: binding?.id ?? null });
     if (path === '/api/status' && method === 'GET') {
       return [200, { ...status(), ...(recoverySession && authorized ? { recoverySession } : {}),
+        ...(authorized && (session || recoverySession) ? { bindingId: binding.id } : {}),
         bound: Boolean(session && binding), authorized: Boolean(session && authorized) }];
     }
     if (path === '/api/admin' && method === 'GET') return [200, admin()];
@@ -90,7 +91,7 @@ export function createActivity(now = Date.now, control = {}, hashPassword = (val
       return [200, admin()];
     }
     const recovering = !session && recoverySession && recoverySession === expectedSession &&
-      path === '/api/settle' && method === 'POST' && authorized;
+      ['/api/settle', '/api/settle-device'].includes(path) && method === 'POST' && authorized;
     if (!recovering && (!session || expectedSession !== session)) return [403, { error: '活動狀態已更新，請重新整理。' }];
     if (path === '/api/unlock' && method === 'POST') {
       if (authorized) return [200, {}];
@@ -105,6 +106,7 @@ export function createActivity(now = Date.now, control = {}, hashPassword = (val
       return [200, {}];
     }
     if (!authorized) return [403, { error: '請使用指定的現場裝置遊玩。' }];
+    if (path === '/api/board' && method === 'GET') return [200, { rankings: rankings(), totalPlays: plays }];
     if (path === '/api/rankings' && method === 'GET') return [200, rankings()];
     if (method !== 'POST') return [405, { error: '不支援的操作' }];
     if (path === '/api/register' || path === '/api/start') {
@@ -128,13 +130,41 @@ export function createActivity(now = Date.now, control = {}, hashPassword = (val
       }
       if (path === '/api/register') return [200, { name: player.name, rankings: rankings(phone) }];
       const id = randomUUID();
-      runs.set(id, { phone, expires: now() + activeMs, recoverUntil: now() + recoveryMs });
+      runs.set(id, { phone, ...(data.bindingId === binding.id ? { deviceQueue: true } : {}), expires: now() + activeMs, recoverUntil: now() + recoveryMs });
       return [201, { id, totalPlays: plays }];
+    }
+    if (path === '/api/settle-device') {
+      if (data.bindingId !== binding.id) return [403, { error: '裝置綁定已變更。' }];
+      if (!Number.isSafeInteger(data.score) || data.score < 0) return [400, { error: '分數無效' }];
+      if (typeof data.id !== 'string') return [400, { error: '場次無效' }];
+      let queued = runs.get(data.id);
+      if (!queued) {
+        if (!/^offline-[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(data.id))
+          return [410, { error: '這一局已作廢。' }];
+        if (!isPlayerPhone(data.phone)) return [400, { error: '手機號碼無效。' }];
+        const phone = playerKey(data.phone);
+        let player = players.get(phone);
+        if (!player?.name) {
+          const checked = checkPlayerName(data.name);
+          if (checked.error) return [400, { error: checked.error }];
+          let name = checked.name;
+          const taken = new Set([...players.values()].filter(p => p.name).map(p => playerNameKey(p.name)));
+          // 多個分頁離線時可能選到同名，保留兩位玩家及各自的成績。
+          const chars = [...new Intl.Segmenter('zh-Hant', { granularity: 'grapheme' }).segment(name)].map(c => c.segment);
+          for (let n = 2; taken.has(playerNameKey(name)); n++) {
+            name = chars.slice(0, 8 - String(n).length).join('') + n;
+          }
+          players.set(phone, { phone, name, score: player?.score ?? 0 });
+        }
+        queued = { phone, deviceQueue: true, expires: 0 };
+        runs.set(data.id, queued);
+      }
+      path = '/api/settle';
     }
     const run = runs.get(data.id);
     if (!run) return [410, { error: '這一局已結束，請回到大廳。' }];
     if (path === '/api/settle' && run.result) {
-      return [200, { ...run.result, rankings: rankings(run.phone), activityClosed: !session }];
+      return [200, { ...run.result, rankings: rankings(run.phone), ...(run.deviceQueue ? { totalPlays: plays } : {}), activityClosed: !session }];
     }
     if (run.result && (path === '/api/heartbeat' || path === '/api/launch')) return [200, {}];
     if (run.result) return [410, { error: '這一局已結算' }];
@@ -163,7 +193,7 @@ export function createActivity(now = Date.now, control = {}, hashPassword = (val
       run.result = { previous, current, score: data.score };
       run.recoverUntil = now() + recoveryMs;
       activeCount();
-      return [200, { ...run.result, rankings: rows, activityClosed: !session }];
+      return [200, { ...run.result, rankings: rows, ...(run.deviceQueue ? { totalPlays: plays } : {}), activityClosed: !session }];
     } else return [404, { error: '找不到此功能' }];
     return [200, {}];
   }

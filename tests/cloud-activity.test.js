@@ -82,6 +82,15 @@ test('cloud gate persists one binding across competing requests and enforces clo
   assert.equal((await settle(finalRun.id, 90)).current.score, 450);
   assert.equal((await (await request('status', null, other)).json()).recoverySession, session);
   assert.equal((await (await request('status', null, winner)).json()).recoverySession, undefined);
+  const offline = { id: 'offline-' + crypto.randomUUID(), bindingId: (await call('status')).bindingId,
+    phone:'0900000048', name:'離線小鹿', score:120 };
+  const baseline = game.plays;
+  const duplicate = await Promise.all([0,1].map(() => request('settle-device',offline,other)));
+  assert.deepEqual(duplicate.map(r => r.status), [200,200]);
+  assert.equal(game.plays, baseline+1);
+  assert.equal(game.players.find(([,p]) => p.name === offline.name)[1].score, 120);
+  assert.ok(!JSON.stringify(game).includes(offline.phone));
+  assert.equal((await request('settle-device',offline,winner)).status,403);
 });
 
 test('test and production use separate Firestore documents and the admin viewer only reads its own data', async (t) => {

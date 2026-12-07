@@ -1,7 +1,7 @@
 import { reducedMotion } from '../shared/motion.js';
 import { formatScore, isPlayerPhone } from '../ranking/leaderboard.js';
 import { createLobbyRankings } from '../ranking/lobby-rankings.js';
-import { activityRequest } from '../activity/client.js';
+import { registerPlayer, readBoard, hasPendingBoard } from '../activity/device-play.js';
 import { checkPlayerName, playerNameLimit } from '../shared/player-name.js';
 
 const phone = document.getElementById('player-phone');
@@ -25,8 +25,8 @@ let onPhoneConfirmed;
 let pendingPhone = '';
 let lookup;
 
-export function getPlayerPhone() {
-  return confirmedPlayer?.phone ?? '';
+export function getPlayer() {
+  return confirmedPlayer;
 }
 
 function renderPlayerPreview() {
@@ -139,7 +139,7 @@ phone.form.addEventListener('submit', async (event) => {
   phone.readOnly = name.readOnly = submit.disabled = true;
   try {
     const data = playerName ? { phone: playerPhone, name: playerName.name } : { phone: playerPhone };
-    const result = await activityRequest('register', data, {
+    const result = await registerPlayer(data, {
       signal: AbortSignal.any([request.signal, AbortSignal.timeout(8000)]),
     });
     if (lookup !== request || !phoneDialog.open) return;
@@ -153,7 +153,7 @@ phone.form.addEventListener('submit', async (event) => {
       name.focus({ preventScroll: true });
       return;
     }
-    confirmedPlayer = { phone: playerPhone, name: result.name };
+    confirmedPlayer = { phone: playerPhone, name: result.name, offline: result.offline };
     renderPlayerPreview();
     lobbyRankings.show(result.rankings);
     if (playerName) lobbyRankings.notify();
@@ -231,6 +231,7 @@ let continuationRows = [];
 let animation;
 let scrollGeometry;
 function renderLeaderboard(rankings) {
+  document.getElementById('leaderboard-caption').textContent = hasPendingBoard() ? '暫估排名' : '排行榜';
   const [first, ...others] = rankings;
   firstLabel.textContent = others[0]?.rank === 1 ? '並列第 1 名' : '榜首';
   firstScore.textContent = first ? formatScore(first.score) : '';
@@ -311,7 +312,7 @@ function syncLeaderboardScroll() {
 document.addEventListener('visibilitychange', syncLeaderboardScroll);
 const lobbyView = document.getElementById('lobby-view');
 export const lobbyRankings = createLobbyRankings({
-  read: () => activityRequest('rankings'),
+  read: readBoard,
   render: renderLeaderboard,
   visible: () => !document.hidden && !lobbyView.hidden,
   channel: typeof BroadcastChannel === 'function' ? new BroadcastChannel('ds-xmas-rankings') : null,

@@ -1,10 +1,11 @@
 import { reducedMotion } from './shared/motion.js';
 import { activityRequest, session } from './activity/client.js';
 import { saveFinished, findFinished, forgetFinished, waitToReconnect } from './activity/pending-score.js';
+import { openRun, prepareFinish, canSend, post, accepted, flush, retryable, disconnected, hasQueue, retainRejected } from './activity/device-play.js';
 import { bindFullscreen } from './shared/fullscreen.js';
 import { createHeaderDeer } from './game/header-deer.js';
 import { openEntryIntro } from './intro/intro.js';
-import { clearPlayerPhone, getPlayerPhone, openPhoneDialog, lobbyRankings } from './lobby/lobby.js';
+import { clearPlayerPhone, getPlayer, openPhoneDialog, lobbyRankings } from './lobby/lobby.js';
 import { fadeBackgroundMusic, prepareEntryChime, setBackgroundMusic } from './shared/music.js';
 import { hideSettlement, showSettlement } from './ranking/settlement.js';
 
@@ -49,7 +50,7 @@ function leaveRun() {
   if (retry.open) retry.close();
   clearInterval(activeRun.heartbeat);
   activeRun.settlement?.abort();
-  if (!activeRun.finished && !activeRun.result) {
+  if (!activeRun.offline && !activeRun.finished && !activeRun.result) {
     navigator.sendBeacon('/api/leave', JSON.stringify({ id: activeRun.id, session }));
   }
   activeRun = undefined;
@@ -70,12 +71,63 @@ function showPending(saved) {
   if (!retry.open) retry.showModal();
 }
 
+export function syncFinished() {
+  return flush(() => { lobbyRankings.notify(); void lobbyRankings.refresh(); }, () => {
+    activityError.textContent = '有一筆成績無法補送，請通知工作人員。';
+  });
+}
+
+async function settleDeviceRun(run, phase, score, presentationReady, signal) {
+  const backlog = hasQueue(session, run.bindingId);
+  const { record, preview, saved } = prepareFinish(run, phase, score);
+  let result = preview;
+  let delay = 1500;
+  while (!signal.aborted) {
+    if (saved && (backlog || !canSend())) break;
+    try {
+      run.settlementRequest = post(record);
+      result = await run.settlementRequest;
+      accepted(record, result);
+      break;
+    } catch (error) {
+      if (!retryable(error)) {
+        if (saved && [400, 410, 422].includes(error.status)) retainRejected(record);
+        if (retry.open) retry.close();
+        activityError.textContent = error.message;
+        run.returnAfterSettlement = true;
+        goToLobby();
+        return;
+      }
+      disconnected();
+      if (saved) break;
+      await presentationReady;
+      if (signal.aborted) return;
+      showPending(false);
+      await waitToReconnect(delay, signal);
+      delay = Math.min(15000, delay * 2);
+    }
+  }
+  if (signal.aborted) return;
+  run.result = result;
+  if (retry.open) retry.close();
+  lobbyRankings.notify();
+  void syncFinished();
+  await presentationReady;
+  if (signal.aborted) return;
+  await showSettlement(result, phase, signal, () => fadeBackgroundMusic(0));
+  if (signal.aborted) return;
+  run.returnAfterSettlement = true;
+  goToLobby();
+}
+
 async function settleRun({ phase, score, presentationReady }) {
   const run = activeRun;
   if (!run || run.settlement) return;
   run.settlement = new AbortController();
   const { signal } = run.settlement;
   run.finished = true;
+  clearInterval(run.heartbeat);
+  if (run.bindingId) return settleDeviceRun(run, phase, score, presentationReady, signal);
   const saved = saveFinished({ id: run.id, session, phase, score });
   let result, delay = 1500;
   while (!signal.aborted) {
@@ -121,7 +173,7 @@ function loadGame() {
     .then(({ initGame }) => initGame({ onRunEnd: settleRun }))
     .then((controller) => {
       gameController = controller;
-      if (showingGame) gameController.setActive(true);
+      if (showingGame && !activeRun?.finished) gameController.setActive(true);
     })
     .catch((error) => {
       console.error(error);
@@ -179,9 +231,8 @@ function closeEntryIntro() {
 
 async function startGame() {
   if (starting || entry || showingGame) return;
-  if (!navigator.onLine) { activityError.textContent = '請連線後再開始遊戲。'; return; }
-  const phone = getPlayerPhone();
-  if (!phone) {
+  const player = getPlayer();
+  if (!player) {
     openPhoneDialog(startGame);
     return;
   }
@@ -191,13 +242,13 @@ async function startGame() {
   starting = true;
   let opened;
   try {
-    opened = await activityRequest('start', { phone });
+    opened = await openRun(player);
   } catch (error) {
     activityError.textContent = error.message;
     return;
   } finally { starting = false; }
   const { id, totalPlays } = opened;
-  activeRun = { id, heartbeat: setInterval(() => {
+  activeRun = { ...opened, heartbeat: opened.offline ? undefined : setInterval(() => {
     void activityRequest('heartbeat', { id }, { redirectOnInvalidSession: false })
       .catch(() => {}); // 裝置與活動狀態由入口檢查，遊戲中不顯示連線訊息。
   }, 15000) };
@@ -296,3 +347,6 @@ if (pending) {
   showPending(true);
   void settleRun(pending);
 } else showCurrentView();
+// Warm the game and textures while the authorized lobby still has a connection.
+loadGame();
+void syncFinished();

@@ -55,7 +55,7 @@ export async function activityResponse(request, env, store = firestore(env), ver
   const isPlayerData = !adminPath && path !== '/api/status' && path !== '/api/unlock';
   const playerAuthorized = state => device && state.binding?.device === device &&
     ((state.session && state.session === expected) ||
-      (path === '/api/settle' && method === 'POST' && state.recoverySession && state.recoverySession === expected));
+      (['/api/settle', '/api/settle-device'].includes(path) && method === 'POST' && state.recoverySession && state.recoverySession === expected));
   for (let attempt = 0; attempt < 5; attempt++) {
     let { state, version, game } = await store.read(readingDatabase);
     if (isPlayerData && !playerAuthorized(state)) {
@@ -86,7 +86,7 @@ export async function activityResponse(request, env, store = firestore(env), ver
     if (!gameChanged && before === JSON.stringify(next) && throttle === (state.throttle ?? null)) return reply(code, result);
     if (await store.save({ ...next, throttle }, version, gameChanged ? nextGame : undefined)) return reply(code, result);
   }
-  return reply(409, { error: '活動狀態剛更新，請再試一次。' });
+  return reply(503, { error: '活動狀態剛更新，請再試一次。' });
 }
 
 export default {

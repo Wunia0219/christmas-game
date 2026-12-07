@@ -147,7 +147,7 @@ function drawSettlementBoard(ctx, result, standings, phase, elapsed, reduced) {
   const remaining = score - transferred;
   const flash = score && !reduced ? Math.sin(Math.PI * progress(t, scoreLands, 380)) : 0;
   ctx.globalAlpha = entrance;
-  text(ctx, '排行榜', 81, 44, 29, cream, 'left');
+  text(ctx, result.provisional ? '暫估排名' : '排行榜', 81, 44, 29, cream, 'left');
   text(ctx, END_MESSAGES[phase], 518, 44, 15, '#d1c7b6', 'right');
 
   const inset = ctx.createRadialGradient(280, 112, 6, 280, 112, 234);
@@ -156,7 +156,8 @@ function drawSettlementBoard(ctx, result, standings, phase, elapsed, reduced) {
   box(ctx, 40, 70, 480, 84, 3, inset, '#76593f');
   const scorePosted = score > 0 && t >= scoreLands;
   let scoreLabel = '本局得分';
-  if (scorePosted) scoreLabel = '本局分數已加入累計';
+  if (result.provisional) scoreLabel = '本局成績已暫存';
+  else if (scorePosted) scoreLabel = '本局分數已加入累計';
   else if (score && t >= transferStarts) scoreLabel = '正在累計分數…';
   text(ctx, scoreLabel, 280, 92, 15, '#f6ce80');
   const shownPoints = scorePosted ? score : remaining;
@@ -222,7 +223,7 @@ export async function showSettlement(result, phase, signal, onReturnSoon) {
   const standings = standingsForAnimation(result);
   panel.hidden = false;
   panel.focus({ preventScroll: true });
-  announcement.textContent = END_MESSAGES[phase] + '。本局得到 ' + formatScore(result.score) +
+  announcement.textContent = (result.provisional ? '成績已暫存，以下為暫估排名。' : '') + END_MESSAGES[phase] + '。本局得到 ' + formatScore(result.score) +
     ' 分。累計 ' + formatScore(result.current.score) + ' 分，目前' +
     (standings.tied ? '並列' : '') + '第 ' + result.current.rank + ' 名。';
   const ctx = canvas.getContext('2d');
