@@ -9,25 +9,6 @@
   --winter-scene: url('../../assets/backgrounds/lobby-winter-display.webp');
 }
 
-.lobby-page {
-  --lobby-paper: #fff0d2;
-  --lobby-muted: #d1c7b6;
-  --lobby-gold: #f6ce80;
-  --lobby-brass: #a47f55;
-  height: auto;
-  min-height: 100%;
-  overflow: auto;
-  background: #0d2235;
-}
-
-.lobby-page body {
-  height: auto;
-  min-height: 100dvh;
-  overflow: visible;
-  background: none;
-  color: var(--lobby-paper);
-}
-
 .lobby-backdrop {
   --scene-position: center bottom;
   position: fixed;
@@ -577,3 +558,5 @@
 }
 
 #alternate-login { justify-self: start; padding: 8px 0; min-height: 44px; font: inherit; background: transparent; border: 0; color: var(--lobby-paper); text-decoration: underline; cursor: pointer; }
+
+.lobby-entry #activity-error:empty { display: none; }

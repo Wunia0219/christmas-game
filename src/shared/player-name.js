@@ -1,15 +1,14 @@
+import { graphemes } from './graphemes.js';
 import { hasPlayerNameProfanity } from './player-name-profanity.js';
 
 export const playerNameLimit = 8;
-
-const characters = new Intl.Segmenter('zh-Hant', { granularity: 'grapheme' });
 
 // Keep the text after the caret when typing or pasting in the middle.
 export function limitPlayerNameEdit(value, caret = value.length) {
   const first = [];
   const tail = [];
   let length = 0;
-  for (const { index, segment } of characters.segment(value)) {
+  for (const { index, segment } of graphemes.segment(value)) {
     length++;
     if (first.length < playerNameLimit && index < caret) first.push(segment);
     if (index >= caret && tail.length < playerNameLimit) tail.push(segment);
@@ -17,7 +16,7 @@ export function limitPlayerNameEdit(value, caret = value.length) {
   if (length <= playerNameLimit) return { value, caret, length };
   const prefix = first.slice(0, playerNameLimit - tail.length).join('');
   const limited = prefix + tail.join('');
-  return { value: limited, caret: prefix.length, length: Array.from(characters.segment(limited)).length };
+  return { value: limited, caret: prefix.length, length: Array.from(graphemes.segment(limited)).length };
 }
 
 export function playerNameKey(name) {
@@ -26,7 +25,7 @@ export function playerNameKey(name) {
 
 export function checkPlayerName(value) {
   const name = typeof value === 'string' ? value.normalize('NFC').trim() : '';
-  const length = Array.from(characters.segment(name)).length;
+  const length = Array.from(graphemes.segment(name)).length;
   let error = '';
   if (!length) {
     error = '請輸入暱稱。';

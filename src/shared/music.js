@@ -16,7 +16,7 @@ export function fadeBackgroundMusic(volume) {
   const from = music.volume;
   const startedAt = performance.now();
   function step(now) {
-    const fraction = Math.min(1, (now - startedAt) / 320);
+    const fraction = Math.max(0, Math.min(1, (now - startedAt) / 320));
     music.volume = from + (volume - from) * fraction;
     if (fraction < 1) fadeFrame = requestAnimationFrame(step);
   }

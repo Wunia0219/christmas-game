@@ -70,7 +70,7 @@ let playerRows = [];
 let visibleRows = [];
 let pages = [];
 let page = 0;
-const cloudAdmin = /^\/admin\/?$/.test(location.pathname) && location.protocol === 'https:';
+const cloudAdmin = location.protocol === 'https:';
 const cloudLogin = cloudAdmin ? await import('/admin-login.js').catch(() => null) : null;
 async function adminHeaders() {
   return cloudLogin ? { Authorization: 'Bearer ' + await cloudLogin.token() } : {};
@@ -270,11 +270,7 @@ readData.onclick = async () => {
     const response = await fetch('/api/admin/data', { headers: await adminHeaders(), cache: 'no-store', signal: AbortSignal.timeout(8000) });
     if (response.status === 403) { showUnavailable('這個帳號無法查閱玩家資料，請重新登入。'); return; }
     if (!response.ok) throw Error();
-    let result = await response.json();
-    if (!cloudAdmin && !response.headers.has('X-Activity-Data')) {
-      const { actualLocalActivityData } = await import('/src/activity/legacy-local-data.js');
-      result = actualLocalActivityData('admin/data', result);
-    }
+    const result = await response.json();
     const { players, totalPlays } = result;
     if (access !== dataAccessRevision) return;
     const assigned = players.reduce((sum, player) => sum + (player.playCount ?? 0), 0);

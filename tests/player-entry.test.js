@@ -122,6 +122,23 @@ test('offline nickname profiles survive a lost registration response, collisions
   assert.equal(data.players.reduce((s,p)=>s+p.playCount,0),data.totalPlays);
 });
 
+test('an offline zero-score receipt cannot change after the player later joins the board', () => {
+  const { call, offline, activity } = fixture();
+  const identity = { loginName: '新雪', realName, profileId: ticket(), profileVersion: 2 };
+  const zero = offline(identity, 0);
+  assert.equal(call('settle-device', zero)[1].current.rank, null);
+  const raw = JSON.stringify(activity.snapshotGame());
+  for (const privateValue of [identity.loginName, realName, identity.profileId]) assert.ok(!raw.includes(privateValue));
+  assert.equal(call('settle-device', offline(identity, 30))[1].current.score, 30);
+  for (const score of [0, 90]) {
+    const [status, replay] = call('settle-device', { ...zero, score });
+    assert.equal(status, 200);
+    assert.equal(replay.current.rank, null);
+    assert.equal(replay.totalPlays, 1);
+    assert.equal(replay.rankings[0].score, 30);
+  }
+});
+
 test('field checks are read-only, hide personal data, allow namesakes and keep phone lookups admin-only', () => {
   const {call,activity}=fixture();
   call('register',{phone,name:'Snow',realName});

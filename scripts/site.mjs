@@ -2,12 +2,15 @@ import { copyFile, mkdir, readdir, readFile, unlink, writeFile } from 'node:fs/p
 import { createServer } from 'node:http';
 import { extname } from 'node:path';
 import { createActivity, serveApi } from './activity.mjs';
-import { activityDocument, productionWorkerOrigin } from './activity-environment.mjs';
+import { activityDocument, netlifyRedirects } from './activity-environment.mjs';
 
 const root = new URL('../', import.meta.url);
 const [mode, portArgument, environment = 'test'] = process.argv.slice(2);
 const dist = new URL(mode === 'cloud' ? '.cloud-site/' : 'dist/', root);
 const files = new Map([
+  ['admin/index.html', 'scripts/admin.html'],
+  ['admin.js', 'scripts/admin.js'],
+  ['admin-login.js', 'cloud/admin-login.js'],
   ['index.html', 'index.html'],
   ['game.html', 'index.html'],
   ['vendor/pixi.mjs', 'node_modules/pixi.js/dist/pixi.min.mjs'],
@@ -43,7 +46,7 @@ async function* walk(base, directory) {
 const masters = new Set(['assets/backgrounds/lobby-dongshi-winter.webp', 'assets/sprites/intro-gift-unwrapping.webp',
   ...['walk','warm-hands','watch-snow'].map(name => 'assets/sprites/deer/' + name + '.webp')]);
 for (const directory of ['src/', 'assets/']) {
-  for await (const path of walk(root, directory)) {
+  for await (const path of walk(mode === 'preview' ? dist : root, directory)) {
     if (!masters.has(path) && Object.hasOwn(types, extname(path))) files.set(path, path);
   }
 }
@@ -62,10 +65,8 @@ async function findSource(file) {
   }
 }
 
-if (mode === 'build' || mode === 'cloud') {
-  files.set('admin/index.html', 'scripts/admin.html');
-  files.set('admin.js', 'scripts/admin.js');
-  files.set('admin-login.js', 'cloud/admin-login.js');
+if (['build', 'production', 'cloud'].includes(mode)) {
+  const proxy = netlifyRedirects(mode, process.env.CLOUD_API_ORIGIN);
   for (const [file, source] of files) {
     const destination = new URL(file, dist);
     await mkdir(new URL('.', destination), { recursive: true });
@@ -77,12 +78,10 @@ if (mode === 'build' || mode === 'cloud') {
       if (!files.has(path) && Object.hasOwn(types, extname(path))) await unlink(new URL(path, dist));
     }
   }
-  if (mode === 'build') {
+  if (mode !== 'cloud') {
     const redirects = new URL('_redirects', dist);
-    if (process.env.CLOUD_API_ORIGIN) {
-      const origin = new URL(process.env.CLOUD_API_ORIGIN);
-      if (origin.href !== productionWorkerOrigin + '/') throw Error('Netlify requires the production activity Worker');
-      await writeFile(redirects, '/api/* ' + origin.origin + '/api/:splat 200!\n');
+    if (proxy) {
+      await writeFile(redirects, proxy);
     } else {
       await unlink(redirects).catch(error => { if (error.code !== 'ENOENT') throw error; });
     }
@@ -104,13 +103,6 @@ if (mode === 'build' || mode === 'cloud') {
       return;
     }
     try {
-      if (pathname === '/admin/' || pathname === '/admin.js') {
-        const script = pathname === '/admin.js';
-        const body = await readFile(new URL(script ? 'admin.js' : 'admin.html', import.meta.url));
-        response.writeHead(200, { 'Content-Type': script ? types['.js'] : types['.html'], 'Cache-Control': 'no-store',
-          'X-Frame-Options': 'DENY' }).end(body);
-        return;
-      }
       // Local-only visual performance fixture. Neither route is copied to a build.
       if (pathname === '/__profile.js') {
         response.writeHead(200, { 'Content-Type': types['.js'], 'Cache-Control': 'no-store' });
@@ -118,14 +110,15 @@ if (mode === 'build' || mode === 'cloud') {
         return;
       }
       const profiling = pathname === '/__profile';
-      const file = pathname === '/' || profiling ? 'index.html' : pathname.slice(1);
+      const file = pathname === '/' || profiling ? 'index.html' : pathname === '/admin/' ? 'admin/index.html' : pathname.slice(1);
       const source = await findSource(file);
       if (!source) {
         response.writeHead(404).end();
         return;
       }
       const body = await readFile(new URL(mode === 'dev' ? source : `dist/${file}`, root));
-      response.writeHead(200, { 'Content-Type': types[extname(file)], 'Cache-Control': 'no-store' });
+      response.writeHead(200, { 'Content-Type': types[extname(file)], 'Cache-Control': 'no-store',
+        ...(file.startsWith('admin') ? { 'X-Frame-Options': 'DENY' } : {}) });
       response.end(profiling ? body.toString().replace('./src/activity/gate.js', '/__profile.js') : body);
     } catch (error) {
       console.error(error.message);

@@ -2,7 +2,7 @@ const prefix = 'ds-xmas:finished:';
 const tabKey = 'ds-xmas:last-finished';
 const phases = ['won', 'lost', 'time-up'];
 
-// 只有終局才寫入；不存手機號碼、名稱、遊戲中的分數或裝置憑證。
+// 只保存舊版場次的終局回執。
 export function saveFinished(record) {
   try { sessionStorage.setItem(tabKey, record.id); } catch { /* 可從同裝置的暫存找回。 */ }
   try {

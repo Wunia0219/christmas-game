@@ -91,11 +91,16 @@ async function refreshActivity() {
   form.hidden = true;
   title.textContent = '正在載入大廳…';
   const template = document.getElementById('activity-game');
-  template.replaceWith(template.content.cloneNode(true));
   try {
-    // Keep the lobby hidden until its click handlers are attached.
-    app = await import('../app.js');
-    await import('../lobby/snow.js');
+    const content = template.content.cloneNode(true);
+    const styles = Array.from(content.querySelectorAll('link[rel="stylesheet"]'), link =>
+      new Promise((resolve, reject) => {
+        link.addEventListener('load', resolve, { once: true });
+        link.addEventListener('error', () => reject(Error('無法載入大廳樣式')), { once: true });
+      }));
+    template.replaceWith(content);
+    // 大廳顯示時，版面和操作都要就緒。
+    [app] = await Promise.all([import('../app.js'), import('../lobby/snow.js'), ...styles]);
     gate.hidden = true;
     document.getElementById('activity-content').hidden = false;
   } catch (error) {

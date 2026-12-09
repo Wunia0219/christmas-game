@@ -13,7 +13,7 @@ test('a failed lobby import shows a retry and only reloads on click', async (t) 
     return elements.get(id);
   }
   const template = element('activity-game');
-  template.content = { cloneNode() { return {}; } };
+  template.content = { cloneNode() { return { querySelectorAll() { return []; } }; } };
   template.replaceWith = () => {};
   element('activity-content').hidden = true;
 

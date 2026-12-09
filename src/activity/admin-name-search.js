@@ -1,4 +1,4 @@
-const graphemes = new Intl.Segmenter('zh-Hant', { granularity: 'grapheme' });
+import { graphemes } from '../shared/graphemes.js';
 const searchKey = character => character.normalize('NFKC').toLowerCase();
 
 export function createNameSearch(query) {

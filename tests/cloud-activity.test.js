@@ -3,6 +3,21 @@ import assert from 'node:assert/strict';
 import { activityResponse } from '../cloud/worker.mjs';
 import { createHmac, randomUUID } from 'node:crypto';
 import { firestore } from '../cloud/firestore.mjs';
+import { netlifyRedirects, productionWorkerOrigin } from '../scripts/activity-environment.mjs';
+
+test('production builds include the official proxy without extra environment setup', () => {
+  const expected = '/api/* ' + productionWorkerOrigin + '/api/:splat 200!\n';
+  assert.equal(netlifyRedirects('production'), expected);
+  assert.equal(netlifyRedirects('build', productionWorkerOrigin + '/'), expected);
+  assert.equal(netlifyRedirects('build'), '');
+  assert.equal(netlifyRedirects('cloud', productionWorkerOrigin), '');
+});
+
+test('the release proxy cannot point to staging or an unexpected path', () => {
+  for (const value of ['https://stage.example', productionWorkerOrigin + '/test', '']) {
+    assert.throws(() => netlifyRedirects('production', value));
+  }
+});
 
 test('cloud gate persists one binding across competing requests and enforces closure and release', async () => {
   let state = {}, game, version = 0;

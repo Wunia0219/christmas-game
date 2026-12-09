@@ -7,6 +7,7 @@
     "dev": "node scripts/site.mjs dev",
     "dev:production": "node scripts/site.mjs dev 4276 production",
     "build": "node scripts/site.mjs build",
+    "build:production": "node scripts/site.mjs production",
     "preview": "node scripts/site.mjs preview",
     "test": "node --test"
   },

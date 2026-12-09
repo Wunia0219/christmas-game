@@ -4,7 +4,7 @@ import { isProfileId, playerDirectory } from './player-directory.mjs';
 const activeMs = 90_000;
 const recoveryMs = 30 * 60_000;
 
-// 開發用資料只存在本機伺服器記憶體。每次開放的場次都有獨立識別碼。
+// 本機服務持有活動狀態，Worker 則從 Firestore 快照重建。
 export function createActivity(now = Date.now, control = {}, hashPassword = (value) => createHash('sha256').update(value).digest(),
   { game = {}, playerKey = value => value, environment = 'test', contactStorage } = {}) {
   const players = new Map(game.players);
@@ -22,7 +22,6 @@ export function createActivity(now = Date.now, control = {}, hashPassword = (val
       for (const [id, playCount] of counts) players.set(id, { ...players.get(id), playCount });
     }
   }
-  // A Worker reconstructs one activity per compare-and-set attempt.
   let gameChanged = false;
   function clearRuns() {
     if (runs.size) { runs.clear(); gameChanged = true; }
@@ -51,7 +50,7 @@ export function createActivity(now = Date.now, control = {}, hashPassword = (val
   }
 
   function rankings(phone) {
-    return rankPlayers([...players.values()]).map((row) => ({
+    return rankPlayers(players.values()).map((row) => ({
       label: row.label, score: row.score, rank: row.rank, current: Boolean(phone && phone === row.phone),
     }));
   }
@@ -64,7 +63,7 @@ export function createActivity(now = Date.now, control = {}, hashPassword = (val
       environment,
       totalPlays: plays,
       ...(plays > assigned ? { unattributedPlays: plays - assigned } : {}),
-      players: rankPlayers([...players.values()]).map(({ label, rank, score, phone: id }) => {
+      players: rankPlayers(players.values()).map(({ label, rank, score, phone: id }) => {
         return { playerId: id, name: label, rank, score, playCount: players.get(id).playCount || 0, ...directory.details(players.get(id)) };
       }),
     };
@@ -179,10 +178,8 @@ export function createActivity(now = Date.now, control = {}, hashPassword = (val
         if (!/^offline-[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(data.id))
           return [410, { error: '這一局不計分。' }];
         const [code, player] = directory.register(data, { offline: true, score: data.score, preview: data.score === 0 });
-        if (player.pending) return [200, { ...unrankedSettlement(rankings()), totalPlays: plays, activityClosed: !session }];
-        if (code !== 200 || !player.phone) return [400, {error:player.error || '找不到這位玩家。'}];
-        const phone = player.phone;
-        queued = { phone, deviceQueue: true, expires: 0 };
+        if (code !== 200 || (!player.pending && !player.phone)) return [400, {error:player.error || '找不到這位玩家。'}];
+        queued = { deviceQueue: true, expires: 0, ...(player.pending ? { result: { score: 0 } } : { phone: player.phone }) };
         runs.set(data.id, queued);
         gameChanged = true;
       }

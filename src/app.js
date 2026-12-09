@@ -45,7 +45,6 @@ let entry;
 let activeRun;
 let starting = false;
 
-// 重新整理遊戲網址時回大廳。
 if (history.state?.enteredGameFromLobby) history.replaceState(null, '');
 
 function leaveRun() {
@@ -111,15 +110,23 @@ async function settleDeviceRun(run, phase, score, presentationReady, signal) {
     }
   }
   if (signal.aborted) return;
+  await presentSettlement(run, result, phase, presentationReady, signal);
+}
+
+async function presentSettlement(run, result, phase, presentationReady, signal) {
   run.result = result;
   if (retry.open) retry.close();
   lobbyRankings.notify();
-  void syncFinished();
+  if (run.bindingId) void syncFinished();
   await presentationReady;
   if (signal.aborted) return;
   gameController?.pauseRendering();
   await showSettlement(result, phase, signal, () => fadeBackgroundMusic(0));
   if (signal.aborted) return;
+  if (!run.bindingId) {
+    forgetFinished(run.id);
+    if (result.activityClosed) { location.replace('/'); return; }
+  }
   run.returnAfterSettlement = true;
   goToLobby();
 }
@@ -155,22 +162,7 @@ async function settleRun({ phase, score, presentationReady }) {
     }
   }
   if (signal.aborted) return;
-  if (retry.open) retry.close();
-  lobbyRankings.notify();
-  run.result = result;
-  clearInterval(run.heartbeat);
-  await presentationReady;
-  if (signal.aborted) return;
-  gameController?.pauseRendering();
-  await showSettlement(result, phase, signal, () => fadeBackgroundMusic(0));
-  if (signal.aborted) return;
-  forgetFinished(run.id);
-  if (result.activityClosed) {
-    location.replace('/');
-  } else {
-    run.returnAfterSettlement = true;
-    goToLobby();
-  }
+  await presentSettlement(run, result, phase, presentationReady, signal);
 }
 
 function loadGame() {
@@ -279,7 +271,6 @@ async function startGame(openingClick) {
   await current.held;
   if (entry !== current) return;
 
-  // 素材載入期間也能返回大廳。
   showCurrentView({ startingGame: true });
   await current.reveal();
   if (entry !== current) return;

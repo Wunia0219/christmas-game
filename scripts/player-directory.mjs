@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { nicknameTaken, checkPlayerName, playerNameKey } from '../src/shared/player-name.js';
+import { nicknameTaken, checkPlayerName, playerNameKey, playerNameLimit } from '../src/shared/player-name.js';
+import { graphemes } from '../src/shared/graphemes.js';
 import { phoneConflict, isPlayerPhone } from '../src/shared/phone.js';
 import { awardRequired, cleanAwardName } from '../src/shared/award-name.js';
 
@@ -94,8 +95,8 @@ export function playerDirectory(players, playerKey, codec, changed) {
     let name=checked.name;
     if (byName(name)) {
       if (!offline) return [409,{error:nicknameTaken}];
-      const chars=[...new Intl.Segmenter('zh-Hant',{granularity:'grapheme'}).segment(name)].map(x=>x.segment);
-      for(let n=2;byName(name);n++) name=chars.slice(0,8-String(n).length).join('')+n;
+      const chars=Array.from(graphemes.segment(name), part => part.segment);
+      for(let n=2;byName(name);n++) name=chars.slice(0,playerNameLimit-String(n).length).join('')+n;
     }
     if (preview) return [200,{name,pending:true}];
     const loginKey=nicknameLogin ? null : playerKey(data.phone);
