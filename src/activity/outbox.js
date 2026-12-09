@@ -1,4 +1,4 @@
-import { rankSortedPlayers } from '../ranking/leaderboard.js';
+import { rankSortedPlayers, unrankedSettlement } from '../ranking/leaderboard.js';
 
 const prefix = 'ds-xmas:outbox:';
 const keyFor = r => prefix + r.session + ':' + r.bindingId + ':' + r.id;
@@ -39,6 +39,7 @@ export async function drain(records, send, accepted, rejected) {
 export function project(board, { name, score }) {
   const others = board.filter(row => row.label !== name).map(row => ({ ...row, current: false }));
   const existing = board.find(row => row.label === name);
+  if (!existing && score === 0) return unrankedSettlement(others, name);
   const before = existing ? board : rankSortedPlayers([...others, { label: name, score: 0 }]);
   const pos = before.findIndex(row => row.label === name);
   const previous = { ...before[pos], current: true, position: pos + 1 };

@@ -16,6 +16,9 @@ const gameView = document.getElementById('game-view');
 const headerDeer = createHeaderDeer(document.getElementById('header-deer'), gameView.querySelector('.organizations .organization-logo'));
 const field = document.getElementById('field');
 const enterGame = document.getElementById('enter-game');
+const startLabel = enterGame.textContent;
+const editPhone = document.getElementById('edit-phone');
+const lobbyAnnouncement = document.getElementById('lobby-announcement');
 const lobbyPath = new URL('./', enterGame.href).pathname;
 const gameAnnouncement = document.getElementById('announcement');
 const gamePath = new URL(enterGame.href).pathname;
@@ -27,7 +30,7 @@ const retry = document.getElementById('settlement-retry');
 retry.addEventListener('cancel', (event) => event.preventDefault());
 
 bindFullscreen(document.getElementById('lobby-fullscreen'), {
-  announcement: document.getElementById('lobby-announcement'),
+  announcement: lobbyAnnouncement,
 });
 bindFullscreen(document.getElementById('fullscreen-trigger'), {
   announcement: gameAnnouncement,
@@ -229,23 +232,34 @@ function closeEntryIntro() {
   entry = undefined;
   lobby.inert = false;
   gameView.inert = false;
+  setStartLoading(false);
 }
 
-async function startGame() {
+function setStartLoading(loading) {
+  enterGame.textContent = loading ? '載入中…' : startLabel;
+  enterGame.setAttribute('aria-busy', String(loading));
+  enterGame.setAttribute('aria-disabled', String(loading));
+  editPhone.disabled = loading;
+  lobbyAnnouncement.textContent = loading ? '遊戲載入中。' : '';
+}
+
+async function startGame(openingClick) {
   if (starting || entry || showingGame) return;
   const player = getPlayer();
   if (!player) {
-    openPhoneDialog(startGame);
+    openPhoneDialog(startGame, openingClick);
     return;
   }
 
   const playChime = prepareEntryChime();
   activityError.textContent = '';
   starting = true;
+  setStartLoading(true);
   let opened;
   try {
     opened = await openRun(player);
   } catch (error) {
+    setStartLoading(false);
     activityError.textContent = error.message;
     return;
   } finally { starting = false; }
@@ -292,15 +306,7 @@ async function revealLobby() {
     showCurrentView();
     return;
   }
-  if (document.startViewTransition) {
-    root.classList.add('returning-from-settlement');
-    try {
-      await document.startViewTransition(() => showCurrentView()).finished;
-    } finally {
-      root.classList.remove('returning-from-settlement');
-    }
-    return;
-  }
+  // 淡出蓋圖期間，大廳已可接收點擊。
   const winter = document.createElement('div');
   winter.className = 'return-winter';
   winter.setAttribute('aria-hidden', 'true');
@@ -318,7 +324,7 @@ async function revealLobby() {
 function navigate(event) {
   if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
   event.preventDefault();
-  void startGame();
+  void startGame(event);
 }
 
 enterGame.addEventListener('click', navigate);

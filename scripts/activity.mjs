@@ -1,6 +1,6 @@
 import { createHash, createHmac, randomBytes, randomInt, randomUUID, timingSafeEqual } from 'node:crypto';
-import { addPlayerScore, rankPlayers } from '../src/ranking/leaderboard.js';
-import { playerDirectory } from './player-directory.mjs';
+import { addPlayerScore, rankPlayers, unrankedSettlement } from '../src/ranking/leaderboard.js';
+import { isProfileId, playerDirectory } from './player-directory.mjs';
 const activeMs = 90_000;
 const recoveryMs = 30 * 60_000;
 
@@ -138,13 +138,21 @@ export function createActivity(now = Date.now, control = {}, hashPassword = (val
       ? directory.check(data) : [400, { error:'請確認輸入的內容。' }];
     if (path === '/api/register' || path === '/api/start') {
       if (closing) return [409, { error: '活動快結束了，現在不能開新的一局。' }];
-      const [code, player] = directory.register(data, { start: path === '/api/start' });
-      if (code !== 200 || !player.phone) return [code, player];
-      const phone = player.phone;
-      if (path === '/api/register') return [200, { name: player.name, rankings: rankings(phone) }];
+      const start = path === '/api/start';
+      const deviceQueue = data.bindingId === binding.id;
+      let identity;
+      if (start && deviceQueue && isProfileId(data.profileId)) {
+        // Keep only a random ticket for the active run. The device sends the profile at settlement.
+        identity = { profileId: data.profileId };
+      } else {
+        const [code, player] = directory.register(data, { start, preview: data.defer === true });
+        if (code !== 200 || !player.phone) return [code, player];
+        if (!start) return [200, { name: player.name, rankings: rankings(player.phone) }];
+        identity = { phone: player.phone };
+      }
       const id = randomUUID();
       gameChanged = true;
-      runs.set(id, { phone, ...(data.bindingId === binding.id ? { deviceQueue: true } : {}), expires: now() + activeMs, recoverUntil: now() + recoveryMs });
+      runs.set(id, { ...identity, ...(deviceQueue ? { deviceQueue: true } : {}), expires: now() + activeMs, recoverUntil: now() + recoveryMs });
       return [201, { id, totalPlays: plays }];
     }
     if (path === '/api/settle-device') {
@@ -152,10 +160,26 @@ export function createActivity(now = Date.now, control = {}, hashPassword = (val
       if (!Number.isSafeInteger(data.score) || data.score < 0) return [400, { error: '這一局的分數有誤，請找工作人員。' }];
       if (typeof data.id !== 'string') return [400, { error: '找不到這一局的紀錄。' }];
       let queued = runs.get(data.id);
+      if (queued?.profileId && !queued.result) {
+        if (data.profileId !== queued.profileId) return [400, { error: '找不到這一局的玩家資料。' }];
+        if (data.score === 0) {
+          gameChanged = true;
+          queued.result = { score: 0 };
+          delete queued.profileId;
+          activeCount();
+        } else {
+          const [code, player] = directory.register(data, { offline: true, score: data.score });
+          if (code !== 200 || !player.phone) return [400, { error: player.error || '找不到這位玩家。' }];
+          queued.phone = player.phone;
+          delete queued.profileId;
+          gameChanged = true;
+        }
+      }
       if (!queued) {
         if (!/^offline-[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(data.id))
           return [410, { error: '這一局不計分。' }];
-        const [code, player] = directory.register(data, { offline: true });
+        const [code, player] = directory.register(data, { offline: true, score: data.score, preview: data.score === 0 });
+        if (player.pending) return [200, { ...unrankedSettlement(rankings()), totalPlays: plays, activityClosed: !session }];
         if (code !== 200 || !player.phone) return [400, {error:player.error || '找不到這位玩家。'}];
         const phone = player.phone;
         queued = { phone, deviceQueue: true, expires: 0 };
@@ -167,7 +191,9 @@ export function createActivity(now = Date.now, control = {}, hashPassword = (val
     const run = runs.get(data.id);
     if (!run) return [410, { error: '這一局已結束，請回到大廳。' }];
     if (path === '/api/settle' && run.result) {
-      return [200, { ...run.result, rankings: rankings(run.phone), ...(run.deviceQueue ? { totalPlays: plays } : {}), activityClosed: !session }];
+      const rows = rankings(run.phone);
+      const result = run.phone ? run.result : unrankedSettlement(rows);
+      return [200, { ...result, rankings: rows, ...(run.deviceQueue ? { totalPlays: plays } : {}), activityClosed: !session }];
     }
     if (run.result && (path === '/api/heartbeat' || path === '/api/launch')) return [200, {}];
     if (run.result) return [410, { error: '這一局已經結算了。' }];
@@ -184,6 +210,7 @@ export function createActivity(now = Date.now, control = {}, hashPassword = (val
       activeCount();
     } else if (path === '/api/settle') {
       if (!Number.isSafeInteger(data.score) || data.score < 0) return [400, { error: '這一局的分數有誤，請找工作人員。' }];
+      if (!run.phone) return [400, { error: '找不到這一局的玩家資料。' }];
       const player = players.get(run.phone);
       if (!Number.isSafeInteger(player.score + data.score)) return [400, { error: '累計分數超出上限，請找工作人員。' }];
       const before = rankings(run.phone);

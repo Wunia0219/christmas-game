@@ -3,6 +3,8 @@ import { nicknameTaken, checkPlayerName, playerNameKey } from '../src/shared/pla
 import { phoneConflict, isPlayerPhone } from '../src/shared/phone.js';
 import { awardRequired, cleanAwardName } from '../src/shared/award-name.js';
 
+export const isProfileId = value => typeof value === 'string' && /^guest-[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(value);
+
 export function playerDirectory(players, playerKey, codec, changed) {
   const seal = (value, scope) => codec ? codec.seal(value, scope) : value;
   const open = (value, scope) => value && (codec ? codec.open(value, scope) : value) || '';
@@ -57,12 +59,12 @@ export function playerDirectory(players, playerKey, codec, changed) {
     p.contactRevision=(p.contactRevision || 0)+1;
     changed(); return [200,{}];
   }
-  function register(data, {start=false, offline=false}={}) {
+  function register(data, {start=false, offline=false, preview=false, score=0}={}) {
     const nicknameLogin = data.loginName !== undefined;
     if (nicknameLogin && (data.phone !== undefined || typeof data.loginName !== 'string' || !data.loginName.trim() || data.loginName.length>160)) return [400,{error:'請再輸入一次暱稱。'}];
     if (!nicknameLogin && !isPlayerPhone(data.phone)) return [400,{error:'請輸入 09 開頭的 10 碼手機號碼。'}];
     const ticket = data.profileId;
-    if (ticket !== undefined && (start || typeof ticket !== 'string' || !/^guest-[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(ticket) || (!offline && !cleanAwardName(data.realName)))) {
+    if (ticket !== undefined && (start || !isProfileId(ticket) || (!offline && !cleanAwardName(data.realName)))) {
       return [400,{error:'剛剛沒有登記成功，請再試一次。'}];
     }
     const sameRegistration = ticket && players.get(ticket);
@@ -72,12 +74,13 @@ export function playerDirectory(players, playerKey, codec, changed) {
       const old = players.get(playerKey(data.phone));
       if (old?.name && old.name === data.name) p = old;
     }
+    if (!Number.isSafeInteger((p?.score || 0) + score)) return [400,{error:'累計分數超出上限，請找工作人員。'}];
     if (p?.name) {
       if (!offline && !nicknameLogin && !sameRegistration && data.profileVersion === 2 && data.realName !== undefined) {
         return [409,{error:'這支手機號碼已經登記過了，請回上一步用手機號碼繼續。'}];
       }
       if (nicknameLogin && !offline && !sameRegistration && data.realName !== undefined) return [409,{error:'這個暱稱已經有人用了，請回上一步再取一個。'}];
-      if (!p.loginKey || p.loginKey === playerKey(data.phone || '')) remember(p,data.phone);
+      if (!preview && (!p.loginKey || p.loginKey === playerKey(data.phone || ''))) remember(p,data.phone);
       return [200,p];
     }
     if (start) return [409,{error:'請先取個暱稱。'}];
@@ -94,6 +97,7 @@ export function playerDirectory(players, playerKey, codec, changed) {
       const chars=[...new Intl.Segmenter('zh-Hant',{granularity:'grapheme'}).segment(name)].map(x=>x.segment);
       for(let n=2;byName(name);n++) name=chars.slice(0,8-String(n).length).join('')+n;
     }
+    if (preview) return [200,{name,pending:true}];
     const loginKey=nicknameLogin ? null : playerKey(data.phone);
     const id=p?.phone || ticket || (loginKey && !players.has(loginKey) ? loginKey : randomUUID());
     p={...p,phone:id,name,score:p?.score || 0,loginKey};

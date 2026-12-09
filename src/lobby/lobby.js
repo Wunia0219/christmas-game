@@ -24,10 +24,13 @@ let mode = 'phone';
 const nameCount = document.getElementById('player-name-count');
 const submit = phone.form.querySelector('button[type="submit"]');
 const phoneViewport = window.visualViewport;
+const repeatClickWindow = 400;
+const repeatClickDistance = 16;
 const defaultPhoneHint = phoneHint.textContent;
 const playerNameHint = '暱稱登記後就不能改了。';
 let confirmedPlayer;
 let onPhoneConfirmed;
+let lastOpeningClick;
 let pendingPhone = '';
 let lookup;
 let composingAward = false;
@@ -78,18 +81,14 @@ function setPhoneHint(message, isError = false) {
 }
 
 function updatePlayerName() {
-  if (mode === 'lookup') {
-    name.setCustomValidity('');
-    return { name: name.value.trim() };
-  }
   const edit = limitPlayerNameEdit(name.value, name.selectionEnd ?? name.value.length);
   if (edit.value !== name.value) {
     name.value = edit.value;
     name.setSelectionRange(edit.caret, edit.caret);
   }
-  const validation = checkPlayerName(name.value);
-  const error = name.value ? validation.error : '';
-  nameCount.textContent = `${edit.length} / ${playerNameLimit}`;
+  nameCount.textContent = `${edit.length}/${playerNameLimit}`;
+  const validation = mode === 'lookup' ? { name: name.value.trim() } : checkPlayerName(name.value);
+  const error = name.value ? validation.error || '' : '';
   name.setCustomValidity(error);
   return validation;
 }
@@ -103,6 +102,7 @@ function showPlayerNameHint() {
 function clearPhoneDraft() {
   nicknameCheck.reset();
   awardCheck.reset();
+  lastOpeningClick = undefined;
   composingAward = false;
   mode = 'phone';
   cancel.textContent = '取消';
@@ -111,7 +111,6 @@ function clearPhoneDraft() {
   award.disabled = awardStep.hidden = true;
   alternate.hidden = alternate.disabled = false;
   alternate.textContent = '忘了手機號碼？改用暱稱';
-  nameCount.hidden = false;
   nameTitle.textContent = '取個暱稱';
   composingName = false;
   lookup?.abort();
@@ -143,8 +142,9 @@ function placePhoneDialog() {
   phoneDialog.style.setProperty('--phone-view-height', `${phoneViewport.height}px`);
 }
 
-export function openPhoneDialog(onConfirmed) {
+export function openPhoneDialog(onConfirmed, openingClick) {
   if (phoneDialog.open) return;
+  lastOpeningClick = openingClick?.detail > 0 ? openingClick : undefined;
   onPhoneConfirmed = onConfirmed;
   phone.required = Boolean(onConfirmed);
   setPhoneHint(defaultPhoneHint);
@@ -154,7 +154,17 @@ export function openPhoneDialog(onConfirmed) {
   phone.focus({ preventScroll: true });
 }
 
-document.getElementById('edit-phone').addEventListener('click', () => openPhoneDialog());
+document.getElementById('edit-phone').addEventListener('click', event => openPhoneDialog(undefined, event));
+phoneDialog.addEventListener('click', event => {
+  if (!lastOpeningClick || !event.detail || !event.target.closest('button')) return;
+  const elapsed = event.timeStamp - lastOpeningClick.timeStamp;
+  const distance = Math.hypot(event.clientX - lastOpeningClick.clientX, event.clientY - lastOpeningClick.clientY);
+  if (elapsed > repeatClickWindow || distance > repeatClickDistance) return;
+  // 連點原本的大廳按鈕時，下一下可能落在剛出現的操作按鈕上。
+  lastOpeningClick = event;
+  event.preventDefault();
+  event.stopPropagation();
+}, true);
 phoneViewport?.addEventListener('resize', placePhoneDialog);
 phoneViewport?.addEventListener('scroll', placePhoneDialog);
 window.addEventListener('pagehide', clearPlayerPhone);
@@ -167,7 +177,7 @@ cancel.addEventListener('click', () => {
   clearPhoneDraft();
   onPhoneConfirmed = callback;
   phone.required = Boolean(callback);
-  if (wasNick) { alternate.click(); name.value = oldName; name.select(); }
+  if (wasNick) { alternate.click(); name.value = oldName; showPlayerNameHint(); name.select(); }
   else { phone.value = oldPhone; phone.focus(); phone.select(); }
 });
 phoneDialog.addEventListener('close', () => {
@@ -186,7 +196,6 @@ alternate.onclick = () => {
   phone.disabled = phoneStep.hidden = phoneTitle.hidden = true;
   name.required = true;
   name.disabled = nameStep.hidden = nameTitle.hidden = false;
-  nameCount.hidden = true;
   nameTitle.textContent = '輸入暱稱';
   alternate.textContent = '改用手機號碼';
   showPlayerNameHint();
@@ -194,7 +203,7 @@ alternate.onclick = () => {
 };
 name.addEventListener('compositionstart', () => { composingName = true; nicknameCheck.reset(); });
 name.addEventListener('beforeinput', (event) => {
-  if (mode === 'lookup' || composingName || event.isComposing || !event.cancelable || event.inputType !== 'insertText' || !event.data) return;
+  if (composingName || event.isComposing || !event.cancelable || event.inputType !== 'insertText' || !event.data) return;
   const { value, selectionStart: start, selectionEnd: end } = name;
   const next = value.slice(0, start) + event.data + value.slice(end);
   if (start === end && limitPlayerNameEdit(next, start + event.data.length).value === value) event.preventDefault();
@@ -261,10 +270,11 @@ phone.form.addEventListener('submit', async (event) => {
       mode = viaPhone ? 'phone-new' : 'nick-new';
       pendingPhone = viaPhone ? playerPhone : '';
       phone.disabled = phoneStep.hidden = phoneTitle.hidden = true;
-      name.disabled = nameStep.hidden = nameTitle.hidden = false;
+      nameStep.hidden = nameTitle.hidden = false;
+      name.disabled = !viaPhone;
+      name.readOnly = award.readOnly = false;
       name.required = true;
       award.disabled = awardStep.hidden = false;
-      nameCount.hidden = false;
       alternate.hidden = true;
       cancel.textContent = '上一步';
       nameTitle.textContent = viaPhone ? '取個暱稱' : '確認新暱稱';
@@ -277,7 +287,6 @@ phone.form.addEventListener('submit', async (event) => {
     confirmedPlayer = { name: result.name, identity: result.identity || { loginName: result.name }, offline: result.offline };
     renderPlayerPreview();
     lobbyRankings.show(result.rankings);
-    if (creating) lobbyRankings.notify();
     const startGame = onPhoneConfirmed;
     phoneDialog.close();
     clearPhoneDraft();
@@ -291,8 +300,7 @@ phone.form.addEventListener('submit', async (event) => {
   } finally {
     if (lookup === request) {
       lookup = undefined;
-      phone.readOnly = award.readOnly = alternate.disabled = submit.disabled = false;
-      name.readOnly = mode === 'nick-new';
+      phone.readOnly = name.readOnly = award.readOnly = alternate.disabled = submit.disabled = false;
     }
   }
 });

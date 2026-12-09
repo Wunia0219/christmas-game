@@ -200,9 +200,12 @@
 .score-popups { position: absolute; inset: 0; pointer-events: none; container-type: inline-size; }
 .field::before, .canvas-layer, .score-popups { translate: var(--field-shake-offset, none); }
 .brick-score {
+  --brick-score-height: clamp(14px, 3.2cqw, 18px);
+  --popup-half-width: 0px;
   position: absolute;
+  left: clamp(var(--popup-half-width), var(--popup-x), calc(100% - var(--popup-half-width)));
   translate: -50% -50%;
-  height: clamp(14px, 3.2cqw, 18px);
+  height: var(--brick-score-height);
   width: auto;
   image-rendering: pixelated;
   animation: brick-score-rise 580ms ease-out both;

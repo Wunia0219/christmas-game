@@ -93,7 +93,7 @@ function playerCard(ctx, y, player, rank, score, flash) {
   box(ctx, 40, -28, 480, 52, 3, walnut, '#be986d');
   ctx.fillStyle = '#f6ce80';
   ctx.fillRect(41, -24, 3, 44);
-  text(ctx, String(rank).padStart(2, '0'), 75, -1, 24, gold);
+  text(ctx, rank === null ? '—' : String(rank).padStart(2, '0'), 75, -1, 24, gold);
   text(ctx, player.label, 119, -1, 19, cream, 'left');
   text(ctx, formatScore(score), 493, -1, 32, gold, 'right', 155);
   star(ctx, 507, -1, 3.5 + flash * 6, flash > 0.1 ? '#fff6cb' : '#bb9463');
@@ -208,7 +208,7 @@ function drawSettlementBoard(ctx, result, standings, phase, elapsed, reduced) {
   ctx.globalAlpha = smooth(progress(t, summaryStarts, 290));
   const standing = `${tied ? '並列' : ''}第 ${current.rank} 名`;
   const summary = rankChange ? `從第 ${previous.rank} 名${rankChange > 0 ? '升到' : '降到'}${standing}`
-    : `目前${standing}`;
+    : current.rank === null ? '本局未上榜' : `目前${standing}`;
   text(ctx, summary, 280, 375, 18, gold);
 }
 
@@ -223,9 +223,10 @@ export async function showSettlement(result, phase, signal, onReturnSoon) {
   const standings = standingsForAnimation(result);
   panel.hidden = false;
   panel.focus({ preventScroll: true });
-  announcement.textContent = (result.provisional ? '成績已暫存，連線後會更新排名。' : '') + END_MESSAGES[phase] + '。這局拿到 ' + formatScore(result.score) +
-    ' 分。累計 ' + formatScore(result.current.score) + ' 分，目前' +
-    (standings.tied ? '並列' : '') + '第 ' + result.current.rank + ' 名。';
+  const standing = result.current.rank === null ? '本局未上榜。' :
+    `累計 ${formatScore(result.current.score)} 分，目前${standings.tied ? '並列' : ''}第 ${result.current.rank} 名。`;
+  announcement.textContent = (result.provisional ? '成績已暫存，連線後會更新排名。' : '') + END_MESSAGES[phase] +
+    `。這局拿到 ${formatScore(result.score)} 分。${standing}`;
   const ctx = canvas.getContext('2d');
   const start = performance.now();
   let chimed = false;

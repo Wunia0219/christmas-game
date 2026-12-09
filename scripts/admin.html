@@ -43,10 +43,21 @@
     </details>
     <section class="admin-panel admin-data" hidden aria-labelledby="data-title">
       <div class="admin-data-heading"><h2 id="data-title">資料庫</h2><button id="read-data" disabled>查閱玩家資料</button></div>
-      <p id="data-status" role="status"></p>
+      <div class="admin-data-tools">
+        <p id="data-status" role="status"></p>
+        <div id="data-search" hidden>
+          <label for="real-name-search">搜尋真實姓名</label>
+          <input id="real-name-search" type="search" autocomplete="off" placeholder="輸入姓名中的任意字" />
+        </div>
+        <p id="layout-grid-legend" hidden>欄距格線，每小格 8px，間隔由左至右編為 1～6。</p>
+      </div>
       <div id="data-table-region">
         <table id="data-table" class="admin-data-table" aria-labelledby="data-title" hidden>
-          <thead><tr><th scope="col">名次</th><th scope="col">暱稱</th><th scope="col">真實姓名</th><th scope="col">手機號碼</th><th scope="col">遊玩次數</th><th scope="col">累計分數</th><th scope="col">備註</th></tr></thead>
+          <colgroup>
+            <col class="rank"><col class="real-name"><col class="nickname"><col class="play-count">
+            <col class="score"><col class="phone"><col class="note">
+          </colgroup>
+          <thead><tr><th scope="col">名次</th><th scope="col">真實姓名</th><th scope="col">暱稱</th><th scope="col">遊玩次數</th><th scope="col">累計分數</th><th scope="col">手機號碼</th><th scope="col">備註</th></tr></thead>
           <tbody></tbody>
         </table>
       </div>

@@ -318,6 +318,15 @@
 }
 
 .lobby-name-step { display: grid; gap: 4px; }
+#player-name:disabled {
+  background: #293343;
+  border-color: #394858;
+  color: #c1c7cd;
+  -webkit-text-fill-color: currentColor;
+  opacity: 1;
+  pointer-events: none;
+  user-select: none;
+}
 .lobby-name-count { text-align: end; font-variant-numeric: tabular-nums; }
 .lobby-phone-form p[data-error] { color: #ff9da1; font-weight: 700; }
 
@@ -366,6 +375,7 @@
 }
 
 .lobby-start:active { box-shadow: inset 0 3px #561f2a80, 0 2px #71472f, 0 5px #0b1521b3; }
+.lobby-start[aria-busy='true'], .lobby-player-trigger:disabled { cursor: wait; }
 
 .lobby-leaderboard {
   --leaderboard-data-size: 24px;

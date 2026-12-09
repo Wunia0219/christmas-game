@@ -1,4 +1,5 @@
 import { activityRequest, session } from './client.js';
+import { unrankedSettlement } from '../ranking/leaderboard.js';
 import { acknowledge, drain, enqueue, project, queued } from './outbox.js';
 import { sealPhone, unsealPhone } from './device-contact.js';
 import { withStorageLock } from '../shared/storage-lock.js';
@@ -62,7 +63,7 @@ export async function checkPlayerField(field, value, signal) {
   const key = playerNameKey(value);
   const matches = (identity, name) => field === 'nickname' ? playerNameKey(name) === key :
     Boolean(identity.realName && playerNameKey(identity.realName) === key);
-  // 恢復連線時可能還有未補送的登記。
+  // 暫存的玩家可能還沒有出現在排行榜上。
   for (const profile of nicknames.values()) {
     if (profile.identity.profileVersion && matches(profile.identity, profile.name)) return { matched: true };
   }
@@ -91,10 +92,11 @@ export async function registerPlayer(data, options) {
     } catch { /* An unreadable receipt is handled by the sync queue. */ }
   }
   const known = data.phone ? phones.get(data.phone) : nicknames.get(playerNameKey(data.loginName));
-  if (known?.identity.profileVersion && accepting) return { ...known, offline: true };
+  if (known?.identity.profileVersion && accepting) return { ...known, offline: !online() };
   if (online()) {
     try {
-      const result = await activityRequest('register', data, options);
+      const result = await activityRequest('register', { ...data, defer: true }, options);
+      if (result.pending) return cache(result.name, data, data.phone);
       if (result.name) cache(result.name, { loginName: result.name }, data.phone);
       if (!result.name && data.phone) phones.delete(data.phone);
       acceptBoard(result.rankings);
@@ -119,27 +121,37 @@ export async function registerPlayer(data, options) {
   return { ...cache(checked.name, data, data.phone), offline: true };
 }
 export async function openRun(player) {
+  const identity = player.identity || { phone: player.phone, name: player.name };
+  const run = { name: player.name, bindingId };
   if (online() && !player.offline) {
     try {
-      const opened = await activityRequest('start', { ...(player.identity || {phone: player.phone}), bindingId });
-      return { ...opened, name: player.name, bindingId };
+      const login = identity.profileId ? { profileId: identity.profileId } : identity;
+      Object.assign(run, await activityRequest('start', { ...login, bindingId }));
     } catch (error) {
       if (!retryable(error)) throw error;
       disconnected();
     }
   }
-  if (!accepting) throw Error('等網路恢復就能開始玩。');
+  if (!run.id) {
+    if (!accepting) throw Error('等網路恢復就能開始玩。');
+    run.id = 'offline-' + crypto.randomUUID();
+    run.offline = true;
+  }
+  if (!run.offline && !identity.profileId) return run;
   // 開局前先確認這台裝置能保存離線成績。
-  const id = 'offline-' + crypto.randomUUID();
-  let contact;
-  try { contact = await sealPhone(JSON.stringify(player.identity || {phone: player.phone, name: player.name}), scopeOf({ session, bindingId, id }));
-    localStorage.setItem('ds-xmas:probe', '1'); localStorage.removeItem('ds-xmas:probe'); }
-  catch { throw Error('這台裝置存不了成績，請等網路恢復再玩。'); }
-  return { id, bindingId, contact, name: player.name, offline: true };
+  try {
+    run.contact = await sealPhone(JSON.stringify(identity), scopeOf({ session, ...run }));
+    localStorage.setItem('ds-xmas:probe', '1');
+    localStorage.removeItem('ds-xmas:probe');
+  } catch {
+    if (!run.offline) void activityRequest('leave', { id: run.id }, { redirectOnInvalidSession: false }).catch(() => {});
+    throw Error('這台裝置存不了成績，請找現場工作人員。');
+  }
+  return run;
 }
 export function prepareFinish(run, phase, score) {
   const record = { session, bindingId: run.bindingId, id: run.id, phase, score, name: run.name, ended: Date.now() };
-  if (run.offline) record.contact = run.contact;
+  if (run.contact) record.contact = run.contact;
   const preview = project(pendingBoard(), record);
   let saved = false;
   try { enqueue(record); saved = true; } catch { /* Hold the screen until a server acknowledgement. */ }
@@ -152,6 +164,7 @@ export async function post(record) {
     catch { throw Object.assign(Error('找不到這筆成績的玩家資料，請找工作人員。'), { status: 422 }); }
   }
   const result = await activityRequest('settle-device', data, { activitySession: record.session, redirectOnInvalidSession: false });
+  if (result.current.rank === null) return { ...result, ...unrankedSettlement(result.rankings, record.name) };
   if (contact) {
     const old = nicknames.get(playerNameKey(record.name));
     if (old?.identity.profileId === data.profileId) nicknames.delete(playerNameKey(record.name));

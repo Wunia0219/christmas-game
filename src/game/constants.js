@@ -14,7 +14,8 @@ export const HEART = {
   fallSpeed: 92,
   reboundGravity: 180,
   reboundHeight: 168,
-  lateralSpeeds: [170, 150, 94],
+  lateralSpeed: 170,
+  catchPoints: 250,
 };
 export const GUARD = { y: 470, width: 210, height: 8 };
 export const BARRIER = { y: 230, width: WIDTH / 3, height: 9, duration: 6 };

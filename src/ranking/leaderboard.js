@@ -28,6 +28,11 @@ export function addPlayerScore(player, score, players) {
   player.scoreOrder = lastOrder + 1;
 }
 
+export function unrankedSettlement(rankings, label = '') {
+  const player = { label, score: 0, rank: null, position: rankings.length + 1 };
+  return { previous: player, current: player, score: 0, rankings };
+}
+
 export function createLeaderboardStore(
   storage = () => globalThis.localStorage,
   locks = () => globalThis.navigator?.locks,

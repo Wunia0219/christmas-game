@@ -60,11 +60,12 @@ function showScorePopup(game, points, x, y) {
   popup.className = 'brick-score';
   popup.textContent = `+${points}`;
   drawScore(popup, popup.textContent, { color: '#fff2cf', outline: '#21190f' });
+  popup.style.setProperty('--popup-half-width', `calc(var(--brick-score-height) * ${popup.width / popup.height / 2})`);
   placeFieldPopup(popup, game, x, y);
 }
 
 function placeFieldPopup(popup, { width, height }, x, y) {
-  popup.style.left = `${x / width * 100}%`;
+  popup.style.setProperty('--popup-x', `${x / width * 100}%`);
   popup.style.top = `${y / height * 100}%`;
   popup.addEventListener('animationend', () => popup.remove(), { once: true });
   scorePopups.append(popup);
@@ -290,20 +291,20 @@ export async function initGame({ onRunEnd }) {
     heartPulse = hearts[game.lives].animate(frames, { duration: duration * 1000, easing: 'ease-out' });
   }
 
-  function startHeartCatch({ y, restored }) {
-    const reduced = reducedMotion.matches;
+  function startHeartCatch({ x, y, restored, points }) {
     if (!restored) {
+      showScorePopup(game, points, x, y);
       const popup = document.createElement('span');
       popup.className = 'brick-score heart-pickup';
       popup.textContent = '愛心已滿';
       placeFieldPopup(popup, game, game.paddleX, y - 34);
-      announcement.textContent = '愛心已滿。';
+      announcement.textContent = `愛心已滿，獲得 ${points} 分。`;
       return;
     }
 
     announcement.textContent = `補回一條命，剩下 ${game.lives} 條命。`;
     heartPulse?.cancel();
-    const frames = reduced
+    const frames = reducedMotion.matches
       ? [{ backgroundColor: '#ffd0be' }, { backgroundColor: 'var(--heart-full)' }]
       : [{ transform: 'scale(1)' }, { transform: 'scale(1.24)', backgroundColor: '#ffd0be', offset: 0.28 },
           { transform: 'scale(1)', backgroundColor: 'var(--heart-full)' }];

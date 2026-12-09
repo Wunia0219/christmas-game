@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { activityResponse } from '../cloud/worker.mjs';
-import { createHmac } from 'node:crypto';
+import { createHmac, randomUUID } from 'node:crypto';
 import { firestore } from '../cloud/firestore.mjs';
 
 test('cloud gate persists one binding across competing requests and enforces closure and release', async () => {
@@ -51,6 +51,10 @@ test('cloud gate persists one binding across competing requests and enforces clo
   const call = async (route, body) => (await request(route, body, other)).json();
   const phone = '0900000001';
   assert.deepEqual(await call('rankings'), []);
+  const beforeDraft = version;
+  assert.deepEqual(await call('register', { defer: true, profileVersion: 2, profileId: 'guest-' + randomUUID(),
+    loginName: '暫存玩家', realName: '測試姓名' }), { name: '暫存玩家', pending: true });
+  assert.equal(version, beforeDraft);
   assert.deepEqual(await call('register', { phone }), { needsName: true });
   assert.equal((await request('start', { phone }, other)).status, 409);
   assert.equal((await request('register', { realName: '測試姓名', phone, name: '   ' }, other)).status, 400);

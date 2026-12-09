@@ -649,7 +649,7 @@ test('buff drops descend vertically and must be caught by the paddle', (context)
   assert.equal(random.mock.callCount(), 1);
 });
 
-test('a heart reaches the same height and drifts slower on each bounce, then restores a life on the fourth catch', () => {
+test('a heart bounces once, then restores a missing life without bonus points', () => {
   const catches = [];
   const bounces = [];
   const game = new Game((event, payload) => {
@@ -674,25 +674,23 @@ test('a heart reaches the same height and drifts slower on each bounce, then res
   assert(drop.y > y && drop.vy > 0 && drop.vy < 145);
 
   const bounceY = game.paddleY - DROP_RADIUS;
-  const peaks = [0, 0, 0];
-  const lateralSpeeds = [];
+  let peak = 0;
   for (let step = 0; step < 1800 && game.drops.length; step += 1) {
     game.movePaddle(drop.x + 22);
     game.update(1 / 120);
-    if (drop.bounces > 0) {
-      const index = drop.bounces - 1;
-      peaks[index] = Math.max(peaks[index], bounceY - drop.y);
-      if (lateralSpeeds.length === index) lateralSpeeds.push(Math.abs(drop.vx));
+    if (game.drops.length > 0) {
+      if (drop.bounces > 0) peak = Math.max(peak, bounceY - drop.y);
+      assert.equal(game.lives, LIVES - 1);
+      assert.equal(game.score, 30);
     }
-    if (game.drops.length > 0) assert.equal(game.lives, LIVES - 1);
   }
   assert.equal(game.drops.length, 0);
   assert.equal(game.lives, LIVES);
   assert.equal(game.score, 30);
-  assert.deepEqual(bounces, [1, 2, 3]);
-  assert.deepEqual(peaks.map(Math.round), [168, 168, 168]);
-  assert.deepEqual(lateralSpeeds, [170, 150, 94]);
-  assert.deepEqual(catches.map(({ y, restored }) => ({ y, restored })), [{ y: bounceY, restored: true }]);
+  assert.deepEqual(bounces, [1]);
+  assert.equal(Math.round(peak), 168);
+  assert.deepEqual(catches.map(({ y, restored, points }) => ({ y, restored, points })),
+    [{ y: bounceY, restored: true, points: 0 }]);
 });
 
 test('heart catches at the walls, paddle tips and center have equal height and flight time', () => {
@@ -703,21 +701,19 @@ test('heart catches at the walls, paddle tips and center have equal height and f
     const tip = game.paddleWidth / 2 - 1;
     for (const [x, paddle] of [[DROP_RADIUS, 0], [center - tip, center], [center, center],
       [center + tip, center], [width - DROP_RADIUS, width]]) {
-      for (let bounces = 0; bounces < 3; bounces++) {
-        const baseline = game.paddleY - DROP_RADIUS;
-        const drop = { x, y: baseline, vx: x < center ? -94 : 94, vy: 92, bounces };
-        game.updateHeartDrop(drop, 1 / 120, game.clampPaddleX(paddle), 0);
-        assert.equal(drop.bounces, bounces + 1);
-        let peak = 0, steps = 1;
-        while (drop.y < baseline && steps < 400) {
-          peak = Math.max(peak, baseline - drop.y);
-          // Move the paddle out of reach to measure the whole arc in isolation.
-          game.updateHeartDrop(drop, 1 / 120, drop.x < center ? width : 0, 0);
-          steps++;
-        }
-        assert(Math.abs(peak - 168) < 0.01);
-        assert(Math.abs(steps / 120 - 2.733) < 0.01);
+      const baseline = game.paddleY - DROP_RADIUS;
+      const drop = { x, y: baseline, vx: x < center ? -94 : 94, vy: 92, bounces: 0 };
+      game.updateHeartDrop(drop, 1 / 120, game.clampPaddleX(paddle), 0);
+      assert.equal(drop.bounces, 1);
+      let peak = 0, steps = 1;
+      while (drop.y < baseline && steps < 400) {
+        peak = Math.max(peak, baseline - drop.y);
+        // Move the paddle out of reach to measure the whole arc in isolation.
+        game.updateHeartDrop(drop, 1 / 120, drop.x < center ? width : 0, 0);
+        steps++;
       }
+      assert(Math.abs(peak - 168) < 0.01);
+      assert(Math.abs(steps / 120 - 2.733) < 0.01);
     }
   }
 });
@@ -742,7 +738,7 @@ test('each level varies the heart location only within the upper-middle rows', (
   }
 });
 
-test('a heart reverses at either side wall and keeps drifting in that direction after its next bounce', () => {
+test('a bouncing heart reverses at either side wall and can still be caught', () => {
   for (const direction of [-1, 1]) {
     const game = startGame();
     Object.assign(game.balls[0], { vx: 0, vy: 0 });
@@ -756,32 +752,33 @@ test('a heart reverses at either side wall and keeps drifting in that direction 
     assert(Math.abs(drop.x - (wall - direction * (200 / 120 - 0.5))) < 0.001);
 
     game.update(0.1);
-    assert.equal(drop.bounces, 2);
-    assert.equal(drop.vx, -direction * 150);
-    assert(drop.vy < 0);
+    assert.equal(game.drops.length, 0);
+    assert.equal(game.score, 250);
   }
 });
 
-test('a full or missed heart awards no additional life or points', () => {
+test('catching a heart with full lives awards 250 points and missing it awards nothing', () => {
   const catches = [];
-  const game = new Game((event, payload) => { if (event === 'heart-catch') catches.push(payload.restored); });
+  const game = new Game((event, { restored, points } = {}) => {
+    if (event === 'heart-catch') catches.push({ restored, points });
+  });
   launchGame(game);
   Object.assign(game.balls[0], { vx: 0, vy: 0 });
-  const drop = { kind: 'heart', x: game.paddleX, y: PADDLE.y - DROP_RADIUS - 1, vx: 0, vy: 105, bounces: 3 };
+  const drop = { kind: 'heart', x: game.paddleX, y: PADDLE.y - DROP_RADIUS - 1, vx: 0, vy: 105, bounces: 1 };
   game.drops.push(drop);
   game.update(0.02);
   assert.equal(game.drops.length, 0);
   assert.equal(game.lives, LIVES);
-  assert.equal(game.score, 0);
-  assert.deepEqual(catches, [false]);
+  assert.equal(game.score, 250);
+  assert.deepEqual(catches, [{ restored: false, points: 250 }]);
 
   game.lives -= 1;
   game.drops.push({ ...drop, x: game.paddleX + PADDLE.width });
   game.update(0.7);
   assert.equal(game.drops.length, 0);
   assert.equal(game.lives, LIVES - 1);
-  assert.equal(game.score, 0);
-  assert.deepEqual(catches, [false]);
+  assert.equal(game.score, 250);
+  assert.equal(catches.length, 1);
 });
 
 test('buff and nerf drops can be caught just after passing the paddle top', (context) => {

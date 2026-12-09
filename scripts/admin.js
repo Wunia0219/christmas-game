@@ -1,6 +1,7 @@
 import { formatAdminPhone, phoneSuffix, phoneConflict, incompletePhone } from '../src/shared/phone.js';
 import { bindAdminPhone } from '../src/shared/admin-phone-input.js';
 import { fieldCheck, showField } from '../src/shared/field-feedback.js';
+import { createNameSearch } from '../src/activity/admin-name-search.js';
 const toggle = document.querySelector('#toggle');
 const dialog = document.querySelector('#confirm');
 const error = document.querySelector('#error');
@@ -12,9 +13,15 @@ const openHint = document.querySelector('#open-hint');
 const refreshStatus = document.querySelector('#refresh-status');
 const readData = document.querySelector('#read-data');
 const dataStatus = document.querySelector('#data-status');
+const dataSearch = document.querySelector('#data-search');
+const nameSearch = document.querySelector('#real-name-search');
 const dataTable = document.querySelector('#data-table');
 const dataRows = dataTable.querySelector('tbody');
 const dataRegion = document.querySelector('#data-table-region');
+if (['localhost', '127.0.0.1'].includes(location.hostname) && new URLSearchParams(location.search).has('layout-grid')) {
+  dataRegion.dataset.layoutGrid = '';
+  document.querySelector('#layout-grid-legend').hidden = false;
+}
 const pagination = document.querySelector('#data-pagination');
 const previousPage = document.querySelector('#data-previous');
 const nextPage = document.querySelector('#data-next');
@@ -58,7 +65,9 @@ let pendingRefresh;
 let readingData = false;
 let dataAccessRevision = 0;
 let revision = 0;
+let dataSummary = '';
 let playerRows = [];
+let visibleRows = [];
 let pages = [];
 let page = 0;
 const cloudAdmin = /^\/admin\/?$/.test(location.pathname) && location.protocol === 'https:';
@@ -106,11 +115,12 @@ function showUnavailable(message, retry = false) {
   newPassword.hidden = true;
   if (editing) closeCell(false);
   dataAccessRevision++;
-  dataTable.hidden = pagination.hidden = true;
+  dataTable.hidden = pagination.hidden = dataSearch.hidden = true;
   dataRows.replaceChildren();
   playerRows = [];
+  visibleRows = [];
   pages = [];
-  dataStatus.textContent = '';
+  dataSummary = dataStatus.textContent = nameSearch.value = '';
   document.querySelector('#state').textContent = message;
   toggle.disabled = generate.disabled = release.disabled = readData.disabled = true;
   openHint.hidden = true;
@@ -189,12 +199,12 @@ function renderDataPage() {
 function fitDataPages() {
   if (dataTable.hidden || editing) return;
   const firstVisible = pages[page]?.[0];
-  dataRows.replaceChildren(...playerRows);
+  dataRows.replaceChildren(...visibleRows);
   const available = dataRegion.clientHeight - dataTable.tHead.getBoundingClientRect().height - 1;
   let current = [];
   let height = 0;
   pages = [current];
-  for (const row of playerRows) {
+  for (const row of visibleRows) {
     const rowHeight = row.getBoundingClientRect().height;
     if (current.length && height + rowHeight > available) {
       current = [];
@@ -219,13 +229,43 @@ nextPage.onclick = () => {
   renderDataPage();
 };
 
+function applyNameSearch() {
+  const matchName = createNameSearch(nameSearch.value);
+  visibleRows = [];
+  for (const { row, nameCell, realName } of playerRows) {
+    const parts = matchName?.(realName);
+    if (matchName && !parts) continue;
+    if (parts) {
+      nameCell.replaceChildren(...parts.map(({ segment, matched }) => {
+        if (!matched) return segment;
+        const mark = document.createElement('mark');
+        mark.textContent = segment;
+        return mark;
+      }));
+    } else nameCell.textContent = realName || '未登記';
+    visibleRows.push(row);
+  }
+  const count = visibleRows.length;
+  dataStatus.textContent = matchName
+    ? count ? `找到 ${number.format(count)} 位玩家。` : '找不到符合的真實姓名。'
+    : dataSummary;
+  pages = [];
+  page = 0;
+  dataTable.hidden = Boolean(matchName) && !count;
+  pagination.hidden = !count;
+  if (dataTable.hidden) dataRows.replaceChildren();
+  else fitDataPages();
+}
+
+nameSearch.oninput = applyNameSearch;
+nameSearch.oncompositionend = applyNameSearch;
+
 readData.onclick = async () => {
   if (readingData || editing) return;
   const access = dataAccessRevision;
   readingData = readData.disabled = true;
   dataStatus.textContent = '讀取中…';
-  dataTable.hidden = true;
-  pagination.hidden = true;
+  dataTable.hidden = pagination.hidden = dataSearch.hidden = true;
   try {
     const response = await fetch('/api/admin/data', { headers: await adminHeaders(), cache: 'no-store', signal: AbortSignal.timeout(8000) });
     if (response.status === 403) { showUnavailable('這個帳號無法查閱玩家資料，請重新登入。'); return; }
@@ -239,23 +279,22 @@ readData.onclick = async () => {
     if (access !== dataAccessRevision) return;
     const assigned = players.reduce((sum, player) => sum + (player.playCount ?? 0), 0);
     const unattributedPlays = result.unattributedPlays ?? Math.max(0, totalPlays - assigned);
-    dataStatus.textContent = `玩家 ${number.format(players.length)} 人，名單合計遊玩 ${number.format(assigned)} 次。`
+    dataSummary = `玩家 ${number.format(players.length)} 人，名單合計遊玩 ${number.format(assigned)} 次。`
       + (unattributedPlays ? `另有 ${number.format(unattributedPlays)} 次舊紀錄無法對應玩家，歷來共 ${number.format(totalPlays)} 次。` : '');
     playerRows = players.map(player => {
-        const { rank, name, score } = player;
-        const row = document.createElement('tr');
-        for (const value of [rank, name, player.realName || '未登記']) row.insertCell().textContent = value;
-        addEditableCell(row, player, 'phone');
-        row.insertCell().textContent = player.playCount == null ? '—' : number.format(player.playCount);
-        row.insertCell().textContent = number.format(score);
-        addEditableCell(row, player, 'note');
-        return row;
+      const { rank, realName, name, score } = player;
+      const row = document.createElement('tr');
+      row.insertCell().textContent = rank;
+      const nameCell = row.insertCell();
+      row.insertCell().textContent = name;
+      row.insertCell().textContent = player.playCount == null ? '—' : number.format(player.playCount);
+      row.insertCell().textContent = number.format(score);
+      addEditableCell(row, player, 'phone');
+      addEditableCell(row, player, 'note');
+      return { row, nameCell, realName: realName || '' };
     });
-    pages = [];
-    page = 0;
-    dataTable.hidden = false;
-    pagination.hidden = !players.length;
-    fitDataPages();
+    dataSearch.hidden = false;
+    applyNameSearch();
   } catch {
     dataStatus.textContent = '無法讀取玩家資料，請重試。';
   } finally {

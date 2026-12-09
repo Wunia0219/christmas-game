@@ -497,11 +497,12 @@ export class Game {
       if (contact !== null && contact <= step) {
         const contactX = x + vx * contact;
         const contactY = this.paddleY - DROP_RADIUS;
-        const lateralSpeed = HEART.lateralSpeeds[bounces];
-        if (lateralSpeed === undefined) {
+        if (bounces > 0) {
           const restored = this.lives < LIVES;
+          const points = restored ? 0 : HEART.catchPoints;
           if (restored) this.lives += 1;
-          this.onEvent('heart-catch', { x: contactX, y: contactY, restored });
+          this.score += points;
+          this.onEvent('heart-catch', { x: contactX, y: contactY, restored, points });
           return true;
         }
 
@@ -512,7 +513,7 @@ export class Game {
         Object.assign(drop, {
           x: contactX,
           y: contactY,
-          vx: direction * lateralSpeed,
+          vx: direction * HEART.lateralSpeed,
           vy: -Math.sqrt(2 * HEART.reboundGravity * HEART.reboundHeight),
           bounces: bounces + 1,
           bouncedAt: this.playTime - remaining,

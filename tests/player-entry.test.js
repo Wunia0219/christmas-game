@@ -59,6 +59,48 @@ test('first registrations require an award name, returning players skip it, corr
   assert.deepEqual([saved.phone,saved.realName,saved.note,saved.score,saved.playCount],[newPhone,realName,'',90,1]);
 });
 
+test('deferred signup stays out of the directory and board until a positive result', () => {
+  for (const login of [{ loginName: '冬雨' }, { phone, name: '冬雨' }]) {
+    const { call, offline, activity, admin } = fixture();
+    const identity = { ...login, realName, profileVersion: 2, profileId: ticket() };
+    const { bindingId } = call('status')[1];
+    const start = () => call('start', { profileId: identity.profileId, bindingId })[1].id;
+    const empty = activity.snapshotGame();
+    assert.deepEqual(call('register', { ...identity, defer: true }), [200, { name: '冬雨', pending: true }]);
+    assert.deepEqual(activity.snapshotGame(), empty);
+
+    const abandoned = start();
+    assert.equal(call('leave', { id: abandoned })[0], 200);
+    assert.deepEqual(activity.snapshotGame(), empty);
+    const zero = { ...identity, id: start(), bindingId, score: 0 };
+    for (const record of [zero, zero, offline(identity, 0)]) {
+      const [status, result] = call('settle-device', record);
+      assert.equal(status, 200);
+      assert.equal(result.current.rank, null);
+      assert.deepEqual(result.rankings, []);
+    }
+    assert.deepEqual(call('admin/data')[1].players, []);
+    const saved = JSON.stringify(activity.snapshotGame());
+    for (const privateValue of ['冬雨', phone, realName]) assert.ok(!saved.includes(privateValue));
+
+    const scored = { ...identity, id: start(), bindingId, score: 250 };
+    assert.equal(call('settle-device', { ...scored, profileId: ticket() })[0], 400);
+    assert.deepEqual(call('admin/data')[1].players, []);
+    admin('finish');
+    for (const record of [scored, scored]) {
+      const [status, result] = call('settle-device', record);
+      assert.equal(status, 200);
+      assert.equal(result.current.score, 250);
+      assert.equal(result.current.label, '冬雨');
+      assert.equal(result.totalPlays, 1);
+      assert.equal(result.activityClosed, true);
+    }
+    const { players: [player] } = call('admin/data')[1];
+    assert.equal(player.realName, realName);
+    assert.equal(player.phone, login.phone || null);
+  }
+});
+
 test('offline nickname profiles survive a lost registration response, collisions and replay', () => {
   const {call,offline} = fixture();
   const profile={loginName:'冬冬',realName,profileId:ticket(),profileVersion:2};
@@ -165,4 +207,15 @@ test('device handles new and returning offline players and retires a corrected p
   disconnected();
   assert.equal((await registerPlayer({phone})).needsName,true);
   assert.equal((await registerPlayer({phone:corrected})).name,'老暱稱');
+
+  observeStatus({...state,bindingId:'draft'});
+  t.mock.method(globalThis,'fetch',async (_url, request) => {
+    const draft = JSON.parse(request.body);
+    assert.equal(draft.defer,true);
+    assert.equal(draft.realName,realName);
+    return Response.json({name:'新玩家',pending:true});
+  });
+  const draft = await registerPlayer({loginName:'新玩家',realName});
+  assert.match(draft.identity.profileId,/^guest-/);
+  assert.equal((await registerPlayer({loginName:'新玩家'})).identity.profileId,draft.identity.profileId);
 });

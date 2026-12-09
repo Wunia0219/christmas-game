@@ -27,42 +27,6 @@
   aspect-ratio: 536 / 398;
 }
 
-/* 結算自動回大廳時銜接兩個外框。 */
-@media (min-width: 781px) and (prefers-reduced-motion: no-preference) {
-  .returning-from-settlement :is(#settlement-scene, .lobby-leaderboard) {
-    view-transition-name: christmas-leaderboard;
-  }
-}
-.returning-from-settlement::view-transition-group(*) {
-  animation-duration: 620ms;
-  animation-timing-function: cubic-bezier(.35, 0, .2, 1);
-}
-.returning-from-settlement::view-transition-old(*),
-.returning-from-settlement::view-transition-new(*) { animation-duration: 520ms; }
-.returning-from-settlement::view-transition-old(christmas-leaderboard),
-.returning-from-settlement::view-transition-new(christmas-leaderboard) {
-  height: 100%;
-  object-fit: cover;
-  object-position: left top;
-}
-@media (max-width: 780px) and (prefers-reduced-motion: no-preference) {
-  .returning-from-settlement::view-transition {
-    background: #0d2235 var(--winter-scene) center bottom / cover;
-  }
-  .returning-from-settlement::view-transition-old(root) {
-    animation: board-to-winter 540ms ease-out both;
-  }
-  .returning-from-settlement::view-transition-new(root) {
-    animation: winter-to-lobby 540ms ease-in-out both;
-  }
-}
-@keyframes board-to-winter { 0% { opacity: 1; } 48%, 100% { opacity: 0; } }
-@keyframes winter-to-lobby { 0%, 40% { opacity: 0; } 100% { opacity: 1; } }
-@media (prefers-reduced-motion: reduce) {
-  .returning-from-settlement::view-transition-group(*),
-  .returning-from-settlement::view-transition-old(*),
-  .returning-from-settlement::view-transition-new(*) { animation-duration: 150ms; }
-}
 .return-winter {
   position: fixed;
   inset: 0;

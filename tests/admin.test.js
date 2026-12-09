@@ -1,5 +1,24 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createNameSearch } from '../src/activity/admin-name-search.js';
+
+test('real-name search matches every entered character in any order and marks its original spelling', () => {
+  function marked(parts) {
+    return parts?.filter(part => part.matched).map(part => part.segment).join('');
+  }
+
+  const anyPosition = createNameSearch('明');
+  for (const name of ['明小林', '林明小', '林小明']) assert.equal(marked(anyPosition(name)), '明');
+  const reversed = createNameSearch('明 林');
+  assert.equal(marked(reversed('林小明')), '林明');
+  assert.equal(marked(reversed('明小林')), '明林');
+  assert.equal(reversed('陳小明'), undefined);
+  assert.equal(reversed(''), undefined);
+  assert.equal(createNameSearch('明明')('林明小'), undefined);
+  assert.equal(marked(createNameSearch('明明')('明小明')), '明明');
+  assert.equal(marked(createNameSearch('e\u0301a')('Ａmé')), 'Ａé');
+  assert.equal(createNameSearch('　 '), undefined);
+});
 
 test('admin guides first-time setup and restores controls after overlapping refresh and failed update', async (t) => {
   const elements = new Map();
