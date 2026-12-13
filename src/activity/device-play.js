@@ -26,6 +26,17 @@ function cache(name, identity, phone) {
   nicknames.set(key, profile);
   return profile;
 }
+
+// 換人或離開大廳時，未得分的登記不能成為下一位玩家的登入資料。
+// 已得分的離線身分仍可由加密回執還原。
+export function discardDraft(player) {
+  const identity = player?.identity;
+  if (!identity?.profileId) return;
+  const key = playerNameKey(player.name);
+  if (nicknames.get(key)?.identity === identity) nicknames.delete(key);
+  if (phones.get(identity.phone)?.identity === identity) phones.delete(identity.phone);
+}
+
 async function readIdentity(record) {
   const value = await unsealPhone(record.contact, scopeOf(record));
   return value.startsWith('{') ? JSON.parse(value) : { phone: value, name: record.name };
@@ -68,6 +79,7 @@ export async function checkPlayerField(field, value, signal) {
     if (profile.identity.profileVersion && matches(profile.identity, profile.name)) return { matched: true };
   }
   for (const record of safeRecords()) {
+    if (record.score === 0) continue;
     if (field === 'nickname' && playerNameKey(record.name) === key) return { matched: true };
     if (field === 'realName' && record.contact) {
       try { if (matches(await readIdentity(record),record.name)) return { matched: true }; } catch { /* damaged receipt */ }
@@ -85,7 +97,7 @@ export async function registerPlayer(data, options) {
   const buffered = safeRecords();
   // 用待補送的場次辨認回來玩的玩家。
   for (const r of buffered) {
-    if (!r.contact || nicknames.has(playerNameKey(r.name))) continue;
+    if (r.score === 0 || !r.contact || nicknames.has(playerNameKey(r.name))) continue;
     try {
       const identity = await readIdentity(r);
       cache(r.name, identity, identity.phone);
@@ -96,6 +108,7 @@ export async function registerPlayer(data, options) {
   if (online()) {
     try {
       const result = await activityRequest('register', { ...data, defer: true }, options);
+      options?.signal?.throwIfAborted();
       if (result.pending) return cache(result.name, data, data.phone);
       if (result.name) cache(result.name, { loginName: result.name }, data.phone);
       if (!result.name && data.phone) phones.delete(data.phone);
@@ -106,6 +119,7 @@ export async function registerPlayer(data, options) {
       disconnected();
     }
   }
+  if (options?.signal?.reason?.name === 'AbortError') throw options.signal.reason;
   if (!accepting) throw Error('等網路恢復就能開始玩。');
   if (known) return { ...known, offline: true };
   if (!data.phone) {

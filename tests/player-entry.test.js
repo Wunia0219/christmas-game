@@ -236,3 +236,68 @@ test('device handles new and returning offline players and retires a corrected p
   assert.match(draft.identity.profileId,/^guest-/);
   assert.equal((await registerPlayer({loginName:'新玩家'})).identity.profileId,draft.identity.profileId);
 });
+
+test('abandoning a draft releases both login methods without evicting a later player', async () => {
+  const { observeStatus, disconnected, registerPlayer, discardDraft, checkPlayerField } =
+    await import('../src/activity/device-play.js');
+  observeStatus({ authorized: true, bindingId: 'abandon' });
+  disconnected();
+  const name = '小松果';
+  const draft = await registerPlayer({ phone, name, realName });
+  discardDraft({ name, identity: draft.identity });
+  assert.equal((await registerPlayer({ phone })).needsName, true);
+  assert.equal((await registerPlayer({ loginName: name })).needsRealName, true);
+  assert.equal((await checkPlayerField('realName', realName)).matched, false);
+  const next = await registerPlayer({ phone, name, realName: '另一位玩家' });
+  discardDraft(draft);
+  assert.equal((await registerPlayer({ loginName: name })).identity.profileId, next.identity.profileId);
+  assert.notEqual(next.identity.profileId, draft.identity.profileId);
+});
+
+test('only scored offline receipts can restore a signup after a player change', async t => {
+  const { observeStatus, disconnected, registerPlayer, discardDraft, checkPlayerField,
+    openRun, prepareFinish, hasPendingBoard } = await import('../src/activity/device-play.js');
+  const { joinSession } = await import('../src/activity/client.js');
+  // Exercise the real encryption and queue with an in-memory browser key store.
+  const key = await crypto.subtle.generateKey({name:'AES-GCM',length:256}, false, ['encrypt','decrypt']);
+  const tx = { objectStore: () => ({ get() {
+    const request = { result: key };
+    queueMicrotask(() => { request.onsuccess(); tx.oncomplete(); });
+    return request;
+  } }) };
+  const indexedDB = { open() {
+    const request = { result: { transaction: () => tx, close() {} } };
+    queueMicrotask(() => request.onsuccess());
+    return request;
+  } };
+  const localStorage = Object.create({
+    setItem(k,v) { this[k] = v; }, getItem(k) { return this[k]; }, removeItem(k) { delete this[k]; },
+  });
+  for (const [name,value] of Object.entries({ indexedDB, localStorage })) {
+    const previous = Object.getOwnPropertyDescriptor(globalThis, name);
+    Object.defineProperty(globalThis, name, { configurable: true, value });
+    t.after(() => { if (previous) Object.defineProperty(globalThis,name,previous); else delete globalThis[name]; });
+  }
+  joinSession('local');
+  observeStatus({ authorized: true, bindingId: 'queue' });
+  disconnected();
+  for (const score of [0, 90]) {
+    const name = '小雪花';
+    const draft = await registerPlayer({ phone, name, realName });
+    const run = await openRun(draft);
+    discardDraft(draft);
+    assert.ok(prepareFinish(run, 'lost', score).saved);
+    assert.ok(hasPendingBoard());
+    assert.equal((await checkPlayerField('nickname', name)).matched, score > 0);
+    assert.equal((await checkPlayerField('realName', realName)).matched, score > 0);
+    const byName = await registerPlayer({ loginName: name });
+    const byPhone = await registerPlayer({ phone });
+    if (score === 0) {
+      assert.equal(byName.needsRealName, true);
+      assert.equal(byPhone.needsName, true);
+    } else {
+      assert.equal(byName.identity.profileId, draft.identity.profileId);
+      assert.equal(byPhone.identity.profileId, draft.identity.profileId);
+    }
+  }
+});

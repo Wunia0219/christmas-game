@@ -2,7 +2,7 @@ import { formatPhoneEdit, isPlayerPhone, phoneDigits, skipPhoneSeparator, incomp
 import { reducedMotion } from '../shared/motion.js';
 import { formatScore } from '../ranking/leaderboard.js';
 import { createLobbyRankings } from '../ranking/lobby-rankings.js';
-import { registerPlayer, readBoard, hasPendingBoard, checkPlayerField } from '../activity/device-play.js';
+import { registerPlayer, readBoard, hasPendingBoard, checkPlayerField, discardDraft } from '../activity/device-play.js';
 import { awardRequired, cleanAwardName } from '../shared/award-name.js';
 import { fieldCheck, showField } from '../shared/field-feedback.js';
 import { nicknameTaken, checkPlayerName, limitPlayerNameEdit, playerNameLimit } from '../shared/player-name.js';
@@ -130,6 +130,7 @@ function clearPhoneDraft() {
 }
 
 export function clearPlayerPhone() {
+  discardDraft(confirmedPlayer);
   confirmedPlayer = undefined;
   clearPhoneDraft();
   renderPlayerPreview();
@@ -144,6 +145,7 @@ function placePhoneDialog() {
 
 export function openPhoneDialog(onConfirmed, openingClick) {
   if (phoneDialog.open) return;
+  discardDraft(confirmedPlayer);
   lastOpeningClick = openingClick?.detail > 0 ? openingClick : undefined;
   onPhoneConfirmed = onConfirmed;
   phone.required = Boolean(onConfirmed);
