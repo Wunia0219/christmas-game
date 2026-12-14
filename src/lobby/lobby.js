@@ -173,27 +173,13 @@ window.addEventListener('pagehide', clearPlayerPhone);
 window.addEventListener('pageshow', (event) => {
   if (event.persisted) clearPlayerPhone();
 });
-cancel.addEventListener('click', () => {
-  if (mode !== 'nick-new' && mode !== 'phone-new') { phoneDialog.close(); return; }
-  const wasNick = mode === 'nick-new', oldName = name.value, oldPhone = phone.value, callback = onPhoneConfirmed;
-  clearPhoneDraft();
-  onPhoneConfirmed = callback;
-  phone.required = Boolean(callback);
-  if (wasNick) { alternate.click(); name.value = oldName; showPlayerNameHint(); name.select(); }
-  else { phone.value = oldPhone; phone.focus(); phone.select(); }
-});
-phoneDialog.addEventListener('close', () => {
-  if (!phoneDialog.open) clearPhoneDraft();
-});
-let composingName = false;
-alternate.onclick = () => {
-  if (lookup) return;
+function switchLogin(byNickname, value = '') {
   const callback = onPhoneConfirmed;
-  const switchToName = mode === 'phone';
   clearPhoneDraft();
   onPhoneConfirmed = callback;
   phone.required = Boolean(callback);
-  if (!switchToName) { phone.focus(); return; }
+  if (!byNickname) { phone.value = value; phone.focus(); return; }
+  name.value = value;
   mode = 'lookup';
   phone.disabled = phoneStep.hidden = phoneTitle.hidden = true;
   name.required = true;
@@ -202,7 +188,21 @@ alternate.onclick = () => {
   alternate.textContent = '改用手機號碼';
   showPlayerNameHint();
   name.focus();
-};
+}
+
+cancel.addEventListener('click', () => {
+  if (mode !== 'nick-new' && mode !== 'phone-new') { phoneDialog.close(); return; }
+  const input = mode === 'nick-new' ? name : phone;
+  switchLogin(input === name, input.value);
+  input.select();
+});
+phoneDialog.addEventListener('close', () => {
+  if (!phoneDialog.open) clearPhoneDraft();
+});
+let composingName = false;
+alternate.addEventListener('click', () => {
+  if (!lookup) switchLogin(mode === 'phone');
+});
 name.addEventListener('compositionstart', () => { composingName = true; nicknameCheck.reset(); });
 name.addEventListener('beforeinput', (event) => {
   if (composingName || event.isComposing || !event.cancelable || event.inputType !== 'insertText' || !event.data) return;

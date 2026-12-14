@@ -12,9 +12,6 @@ export const HEART = {
   popSpeed: 135,
   popGravity: 285,
   fallSpeed: 92,
-  reboundGravity: 180,
-  reboundHeight: 168,
-  lateralSpeed: 170,
   catchPoints: 250,
 };
 export const GUARD = { y: 470, width: 210, height: 8 };

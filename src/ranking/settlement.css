@@ -27,6 +27,36 @@
   aspect-ratio: 536 / 398;
 }
 
+/* Match the settlement board to the leaderboard across the view change. */
+.returning-from-settlement :is(#settlement-scene, .lobby-leaderboard) {
+  view-transition-name: christmas-leaderboard;
+}
+.returning-from-settlement::view-transition {
+  background: #0d2235 var(--winter-scene) center bottom / cover;
+  pointer-events: none;
+}
+.returning-from-settlement::view-transition-group(*) {
+  animation-duration: 620ms;
+  animation-timing-function: cubic-bezier(.35, 0, .2, 1);
+}
+.returning-from-settlement::view-transition-image-pair(christmas-leaderboard) {
+  background: #171e28;
+  border-radius: 8px;
+  overflow: hidden;
+}
+.returning-from-settlement::view-transition-old(christmas-leaderboard),
+.returning-from-settlement::view-transition-new(christmas-leaderboard) {
+  height: 100%;
+  object-fit: fill;
+}
+.returning-from-settlement::view-transition-old(*) {
+  animation: settlement-out 620ms ease-in both;
+}
+.returning-from-settlement::view-transition-new(*) {
+  animation: lobby-in 620ms ease-out both;
+}
+@keyframes settlement-out { 0% { opacity: 1; } 48%, 100% { opacity: 0; } }
+@keyframes lobby-in { 0%, 48% { opacity: 0; } 100% { opacity: 1; } }
 .return-winter {
   position: fixed;
   inset: 0;

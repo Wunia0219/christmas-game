@@ -16,23 +16,24 @@ const ambientFlakes = [
   { x: .98, phase: .73, period: 6400, size: 12 },
 ];
 
-async function loadImage(file) {
-  const image = new Image();
-  image.src = new URL(file, spriteDirectory).href;
-  await image.decode();
-  return image;
+function loadImage(file) {
+  return new Promise((resolve, reject) => {
+    const image = new Image();
+    image.onload = () => resolve(image);
+    image.onerror = reject;
+    image.src = new URL(file, spriteDirectory).href;
+  });
 }
 
 const clamp = (value, low, high) => Math.max(low, Math.min(value, high));
 
-export function createHeaderDeer(canvas, logo) {
+export function createHeaderDeer(canvas) {
   const context = canvas.getContext('2d');
   if (!context) return { setActive() {} };
 
   const atlases = new Map();
   let snowImage;
-  let loading;
-  let loaded = false;
+  let loading = false;
   let active = false;
   let width = 0;
   let height = 0;
@@ -93,7 +94,7 @@ export function createHeaderDeer(canvas, logo) {
     const inset = spriteSize * .4;
     const trail = width - inset * 2;
     const moving = !reducedMotion.matches;
-    if (moving && !action && loaded && atlases.size && sceneTime >= stillUntil) {
+    if (moving && !action && atlases.size && sceneTime >= stillUntil) {
       startAction(trail, spriteSize);
     }
 
@@ -111,7 +112,7 @@ export function createHeaderDeer(canvas, logo) {
 
     const clip = moving && action ? action : 'watchSnow';
     const atlas = atlases.get(clip) ?? atlases.values().next().value;
-    if (atlas) {
+    if (atlas && !context.isContextLost?.()) {
       const { columns, durationMs, frameCount } = animations[clip];
       const frame = moving && action ? Math.floor(elapsed * frameCount / durationMs) : 0;
       const sx = (frame % columns) * frameSize.width;
@@ -122,6 +123,7 @@ export function createHeaderDeer(canvas, logo) {
       context.drawImage(atlas, sx, sy, frameSize.width, frameSize.height,
         -anchor.x * spriteSize, -anchor.y * spriteSize, spriteSize, spriteSize);
       context.restore();
+      if (!canvas.hasAttribute('data-painted')) canvas.setAttribute('data-painted', '');
     }
   }
 
@@ -142,21 +144,22 @@ export function createHeaderDeer(canvas, logo) {
     if (!reducedMotion.matches) frameRequest = requestAnimationFrame(tick);
   }
 
-  const resize = new ResizeObserver(() => {
+  function measure() {
     const bounds = canvas.getBoundingClientRect();
     ({ width, height } = bounds);
-    const rimOverlap = Number.parseFloat(getComputedStyle(canvas).getPropertyValue('--deer-rim-overlap'));
+    if (width < 8 || height < 8) return;
+    const rimOverlap = Number.parseFloat(getComputedStyle(canvas).getPropertyValue('--deer-rim-overlap')) || 0;
     ground = height - rimOverlap;
-    const logoTop = Math.max(2, logo.getBoundingClientRect().top - bounds.top);
-    spriteSize = clamp((ground - logoTop) / standingHeight, 0, width / .9);
+    spriteSize = Math.min((ground - 5) / standingHeight, width / .9);
     const scale = Math.min(window.devicePixelRatio || 1, 2);
     canvas.width = Math.round(width * scale);
     canvas.height = Math.round(height * scale);
     context.setTransform(scale, 0, 0, scale, 0, 0);
     refresh();
-  });
-  resize.observe(canvas);
-  resize.observe(logo);
+  }
+  new ResizeObserver(measure).observe(canvas);
+  canvas.addEventListener('contextlost', () => canvas.removeAttribute('data-painted'));
+  canvas.addEventListener('contextrestored', measure);
   document.addEventListener('visibilitychange', refresh);
   reducedMotion.addEventListener('change', () => {
     if (reducedMotion.matches) {
@@ -167,19 +170,32 @@ export function createHeaderDeer(canvas, logo) {
     refresh();
   });
 
+  // 在大廳預載，進場或連線恢復時重試。
+  async function preload() {
+    if (loading) return;
+    loading = true;
+    try {
+      for (const name of ['watchSnow', 'walk', 'warmHands']) {
+        if (atlases.has(name)) continue;
+        try { atlases.set(name, await loadImage(animations[name].image)); }
+        catch { continue; }
+        refresh();
+      }
+    } finally {
+      loading = false;
+    }
+  }
+  void loadImage(snowflake.image).then((image) => { snowImage = image; refresh(); }).catch(() => {});
+  void preload();
+  window.addEventListener('online', preload);
+
   return {
     setActive(value) {
       active = value;
-      if (active && !loading) {
-        void loadImage(snowflake.image).then((image) => { snowImage = image; refresh(); }).catch(() => {});
-        loading = (async () => {
-          for (const name of ['watchSnow', 'walk', 'warmHands']) {
-            try { atlases.set(name, await loadImage(animations[name].image)); }
-            catch { continue; }
-            refresh();
-          }
-          loaded = true;
-        })();
+      if (active) {
+        void preload();
+        measure();
+        return;
       }
       refresh();
     },

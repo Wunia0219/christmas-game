@@ -101,7 +101,7 @@
           </div>
         </section>
       </main>
-      <footer class="lobby-version" lang="en">ver 1.0.3</footer>
+      <footer class="lobby-version" lang="en">ver 1.0.4</footer>
       <dialog class="lobby-phone-dialog" id="phone-dialog" aria-labelledby="phone-dialog-title">
         <form method="dialog" class="lobby-phone-form">
           <h2 id="phone-dialog-title">
@@ -156,7 +156,10 @@
               <canvas id="time-pixels" width="26" height="7" aria-hidden="true"></canvas>
             </button>
           </div>
-          <div class="header-deer" aria-hidden="true"><canvas id="header-deer"></canvas></div>
+          <div class="header-deer" aria-hidden="true">
+            <canvas id="header-deer"></canvas>
+            <span class="deer-still"></span>
+          </div>
         </header>
 
         <div class="field-stage">
@@ -179,7 +182,6 @@
             <div class="launch-countdown" id="launch-countdown" aria-hidden="true" hidden>
               <canvas id="countdown-pixels" width="7" height="9"></canvas>
             </div>
-            <p class="serve-hint" id="serve-hint" aria-hidden="true" hidden>輕點球場發球</p>
             <div class="overlay" id="overlay">
               <div class="overlay-content">
                 <h2 id="message"></h2>
@@ -204,7 +206,7 @@
         </footer>
       </section>
 
-      <p class="sr-only" id="controls">在球場上左右滑動，就能移動球拍。漏接後，輕點球場再發球。</p>
+      <p class="sr-only" id="controls">在球場上左右滑動，就能移動球拍。漏接後，按「再發球」或鍵盤 ↑ 繼續。</p>
       <p class="sr-only" id="announcement" role="status"></p>
     </main>
 

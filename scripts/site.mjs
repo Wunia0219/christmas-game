@@ -103,14 +103,15 @@ if (['build', 'production', 'cloud'].includes(mode)) {
       return;
     }
     try {
-      // Local-only visual performance fixture. Neither route is copied to a build.
-      if (pathname === '/__profile.js') {
+      // Local-only fixtures. Neither entry script is copied to a build.
+      if (pathname === '/__profile.js' || pathname === '/__play.js') {
         response.writeHead(200, { 'Content-Type': types['.js'], 'Cache-Control': 'no-store' });
-        response.end(await readFile(new URL('./game-profile.js', import.meta.url)));
+        const script = pathname === '/__play.js' ? './game-play.js' : './game-profile.js';
+        response.end(await readFile(new URL(script, import.meta.url)));
         return;
       }
-      const profiling = pathname === '/__profile';
-      const file = pathname === '/' || profiling ? 'index.html' : pathname === '/admin/' ? 'admin/index.html' : pathname.slice(1);
+      const fixture = pathname === '/__profile' || pathname === '/__play';
+      const file = pathname === '/' || fixture ? 'index.html' : pathname === '/admin/' ? 'admin/index.html' : pathname.slice(1);
       const source = await findSource(file);
       if (!source) {
         response.writeHead(404).end();
@@ -119,7 +120,7 @@ if (['build', 'production', 'cloud'].includes(mode)) {
       const body = await readFile(new URL(mode === 'dev' ? source : `dist/${file}`, root));
       response.writeHead(200, { 'Content-Type': types[extname(file)], 'Cache-Control': 'no-store',
         ...(file.startsWith('admin') ? { 'X-Frame-Options': 'DENY' } : {}) });
-      response.end(profiling ? body.toString().replace('./src/activity/gate.js', '/__profile.js') : body);
+      response.end(fixture ? body.toString().replace('./src/activity/gate.js', pathname + '.js') : body);
     } catch (error) {
       console.error(error.message);
       response.writeHead(500).end('Cannot read game files. Run npm install and, for preview, npm run build.');

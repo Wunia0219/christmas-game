@@ -1,19 +1,18 @@
-import { reducedMotion } from './shared/motion.js';
 import { activityRequest, session } from './activity/client.js';
 import { saveFinished, findFinished, forgetFinished, waitToReconnect } from './activity/pending-score.js';
-import { openRun, prepareFinish, canSend, post, accepted, flush, retryable, disconnected, hasQueue, retainRejected } from './activity/device-play.js';
+import { openRun, prepareFinish, canSend, post, accepted, flush, retryable, disconnected, hasPendingBoard, retainRejected } from './activity/device-play.js';
 import { bindFullscreen } from './shared/fullscreen.js';
 import { createHeaderDeer } from './game/header-deer.js';
 import { openEntryIntro } from './intro/intro.js';
 import { clearPlayerPhone, getPlayer, openPhoneDialog, lobbyRankings } from './lobby/lobby.js';
 import { fadeBackgroundMusic, prepareEntryChime, setBackgroundMusic } from './shared/music.js';
-import { hideSettlement, showSettlement } from './ranking/settlement.js';
+import { hideSettlement, showSettlement, transitionToLobby } from './ranking/settlement.js';
 
 const root = document.documentElement;
 const theme = document.querySelector('meta[name="theme-color"]');
 const lobby = document.getElementById('lobby-view');
 const gameView = document.getElementById('game-view');
-const headerDeer = createHeaderDeer(document.getElementById('header-deer'), gameView.querySelector('.organizations .organization-logo'));
+const headerDeer = createHeaderDeer(document.getElementById('header-deer'));
 const field = document.getElementById('field');
 const enterGame = document.getElementById('enter-game');
 const startLabel = enterGame.textContent;
@@ -74,24 +73,27 @@ function showPending(saved) {
 }
 
 export function syncFinished() {
+  // 當局正在送分，避免定時同步同時重送這筆回執。
+  if (activeRun?.settlement && !activeRun.result) return;
   return flush(() => { lobbyRankings.notify(); void lobbyRankings.refresh(); }, () => {
     activityError.textContent = '有一筆成績沒送出去，請找現場工作人員。';
   });
 }
 
 async function settleDeviceRun(run, phase, score, presentationReady, signal) {
-  const backlog = hasQueue(session, run.bindingId);
-  const { record, preview, saved } = prepareFinish(run, phase, score);
+  const { record, preview, saved, backlog } = prepareFinish(run, phase, score);
   let result = preview;
   let delay = 1500;
   while (!signal.aborted) {
-    if (saved && (backlog || !canSend())) break;
+    // 舊入口載入的 prepareFinish 沒有提供 backlog，交由補送流程依序處理。
+    if (saved && (!canSend() || (backlog ?? hasPendingBoard()))) break;
     try {
       run.settlementRequest = post(record);
       result = await run.settlementRequest;
       accepted(record, result);
       break;
     } catch (error) {
+      if (signal.aborted) return;
       if (!retryable(error)) {
         if (saved && [400, 410, 422].includes(error.status)) retainRejected(record);
         if (retry.open) retry.close();
@@ -292,23 +294,11 @@ function goToLobby() {
   revealLobby();
 }
 
-async function revealLobby() {
-  if (!activeRun?.returnAfterSettlement || location.pathname === gamePath) {
+function revealLobby() {
+  if (activeRun?.returnAfterSettlement && location.pathname !== gamePath) {
+    void transitionToLobby(showCurrentView);
+  } else {
     showCurrentView();
-    return;
-  }
-  // 淡出蓋圖期間，大廳已可接收點擊。
-  const winter = document.createElement('div');
-  winter.className = 'return-winter';
-  winter.setAttribute('aria-hidden', 'true');
-  document.body.append(winter);
-  const duration = reducedMotion.matches ? 80 : 220;
-  try {
-    await winter.animate([{ opacity: 0 }, { opacity: 1 }], duration).finished;
-    showCurrentView();
-    await winter.animate([{ opacity: 1 }, { opacity: 0 }], duration).finished;
-  } finally {
-    winter.remove();
   }
 }
 
@@ -346,6 +336,6 @@ if (pending) {
   showPending(true);
   void settleRun(pending);
 } else showCurrentView();
-// Warm the game and textures while the authorized lobby still has a connection.
+// 在大廳預載，斷線後仍可開局。
 loadGame();
 void syncFinished();

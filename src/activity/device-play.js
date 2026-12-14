@@ -9,6 +9,7 @@ import { awardRequired, cleanAwardName } from '../shared/award-name.js';
 
 let authorized = false, bindingId, accepting = false, reachable = true, running;
 let confirmed = [];
+let boardRevision = 0;
 const scopeOf = r => [r.session, r.bindingId, r.id].join(':');
 const phones = new Map();
 const nicknames = new Map();
@@ -42,7 +43,11 @@ async function readIdentity(record) {
   return value.startsWith('{') ? JSON.parse(value) : { phone: value, name: record.name };
 }
 export function observeStatus(state) {
-  if (state.bindingId !== bindingId) { phones.clear(); nicknames.clear(); confirmed = []; }
+  if (state.bindingId !== bindingId) {
+    phones.clear();
+    nicknames.clear();
+    setConfirmed([]);
+  }
   reachable = true;
   authorized = state.authorized;
   bindingId = state.bindingId;
@@ -51,24 +56,33 @@ export function observeStatus(state) {
 export function disconnected() { reachable = false; }
 export function retryable(error) { return !error.status || error.status >= 500 || error.status === 429; }
 const online = () => navigator.onLine !== false && reachable;
-function records() { return queued(session, bindingId); }
-function safeRecords() { try { return records(); } catch { return []; } }
-export function hasQueue(id, binding) { try { return queued(id, binding).length > 0; } catch { return false; } }
-export function pendingBoard() {
-  return safeRecords().reduce((rows, record) => project(rows, record).rankings, confirmed);
+function safeRecords(id = session, binding = bindingId) {
+  try { return queued(id, binding); } catch { return []; }
 }
-export function acceptBoard(rows) { if (rows && !safeRecords().length) confirmed = rows; }
+export function hasQueue(id, binding) { return safeRecords(id, binding).length > 0; }
+export function pendingBoard(pending = safeRecords()) {
+  return pending.reduce((rows, record) => project(rows, record).rankings, confirmed);
+}
+function setConfirmed(rows) {
+  boardRevision++;
+  confirmed = rows;
+}
+export function acceptBoard(rows) {
+  if (rows && !hasQueue()) setConfirmed(rows);
+}
 export async function readBoard() {
-  if (!authorized || !online() || safeRecords().length) return pendingBoard();
+  const pending = safeRecords();
+  if (!authorized || !online() || pending.length) return pendingBoard(pending);
+  const revision = ++boardRevision;
   try {
     const { rankings } = await activityRequest('board');
-    acceptBoard(rankings);
-    return pendingBoard();
+    // 較早的回應不可覆蓋剛結算或補送成功的分數。
+    if (revision === boardRevision) acceptBoard(rankings);
   } catch (error) {
     if (!retryable(error)) throw error;
-    disconnected();
-    return pendingBoard();
+    if (revision === boardRevision) disconnected();
   }
+  return pendingBoard();
 }
 export async function checkPlayerField(field, value, signal) {
   const key = playerNameKey(value);
@@ -166,10 +180,11 @@ export async function openRun(player) {
 export function prepareFinish(run, phase, score) {
   const record = { session, bindingId: run.bindingId, id: run.id, phase, score, name: run.name, ended: Date.now() };
   if (run.contact) record.contact = run.contact;
-  const preview = project(pendingBoard(), record);
+  const pending = safeRecords(session, run.bindingId);
+  const preview = project(pendingBoard(pending), record);
   let saved = false;
-  try { enqueue(record); saved = true; } catch { /* Hold the screen until a server acknowledgement. */ }
-  return { record, preview, saved };
+  try { enqueue(record); saved = true; } catch { /* 未暫存時須等伺服器確認。 */ }
+  return { record, preview, saved, backlog: pending.length > 0 };
 }
 export async function post(record) {
   const { contact, ...data } = record;
@@ -187,24 +202,24 @@ export async function post(record) {
   return result;
 }
 export function accepted(record, result) {
-  try { acknowledge(record); } catch { /* Already credited. Replaying this ID is harmless. */ }
-  confirmed = result.rankings;
+  try { acknowledge(record); } catch { /* 重送同一場不重複計分。 */ }
+  setConfirmed(result.rankings);
 }
 export function retainRejected(record) {
   enqueue({ ...record, blocked: true });
 }
 export function flush(onChange, onError) {
-  if (!online() || running || !bindingId || !safeRecords().length) return running;
+  if (!online() || running || !bindingId || !hasQueue()) return running;
   running = withStorageLock('ds-xmas:sync:' + session, async () => {
     let changed = false;
     try {
-      await drain(records(), post, (r, result) => { accepted(r, result); changed = true; }, r => {
+      await drain(queued(session, bindingId), post, (r, result) => { accepted(r, result); changed = true; }, r => {
         retainRejected(r);
         changed = true;
         onError?.();
       });
     } finally {
-      // A partial batch also needs to reach the other lobby tabs.
+      // 部分補送成功也要更新其他分頁。
       if (changed) onChange?.();
     }
   }).catch(error => { if (retryable(error)) disconnected(); })
@@ -212,4 +227,4 @@ export function flush(onChange, onError) {
   return running;
 }
 export const canSend = online;
-export const hasPendingBoard = () => hasQueue(session, bindingId);
+export const hasPendingBoard = () => hasQueue();

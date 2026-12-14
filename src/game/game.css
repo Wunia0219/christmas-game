@@ -56,14 +56,24 @@
 .time-number { grid-area: clock; justify-self: center; width: min(var(--timer-width), 100%); }
 .header-deer {
   --deer-rim-overlap: 2px;
-  position: absolute;
+  position: relative;
   grid-area: deer;
-  inset-block: -2px calc(var(--field-rim) - var(--frame-gap) - var(--deer-rim-overlap));
-  inset-inline-end: 0;
+  place-self: stretch end;
+  margin-block: -2px calc(var(--field-rim) - var(--frame-gap) - var(--deer-rim-overlap));
   width: min(100%, clamp(105px, 18cqw, 252px));
   pointer-events: none;
 }
-.header-deer canvas { display: block; width: 100%; height: 100%; }
+.header-deer canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+/* First cell of the 8 × 12 watch-snow sheet while the canvas is unavailable. */
+.deer-still {
+  position: absolute;
+  inset: 0 0 0 auto;
+  height: 100%;
+  max-width: 100%;
+  aspect-ratio: 1;
+  background: url('../../assets/sprites/deer/watch-snow-128.webp') 0 0 / 800% 1200% no-repeat;
+}
+.header-deer canvas[data-painted] + .deer-still { display: none; }
 .timer-trigger {
   display: block;
   width: 100%;
@@ -126,6 +136,8 @@
   background: var(--field-ink);
   box-shadow: var(--field-shadow);
   touch-action: none;
+  user-select: none;
+  -webkit-touch-callout: none;
   container-type: size;
 }
 .field::before {
@@ -245,20 +257,6 @@
 }
 
 .overlay { position: absolute; inset: 0; display: grid; place-items: center; padding: 8px; background: #081813d9; text-align: center; pointer-events: none; }
-.serve-hint {
-  position: absolute;
-  inset-inline: 0;
-  margin: 0 auto;
-  width: max-content;
-  text-align: center;
-  pointer-events: none;
-  bottom: clamp(32px, 15cqh, 110px);
-  padding: .35em 1em;
-  color: #e5dcc3;
-  background: radial-gradient(ellipse, #0a211fe8 34%, #0a211f00 76%);
-  font: 400 clamp(.875rem, 3.2cqw, 1.125rem)/1.35 'Cubic 11', 'Microsoft JhengHei', sans-serif;
-  text-shadow: 0 1px 3px #0a211f, 0 2px #0a211f;
-}
 .overlay-content { display: grid; justify-items: center; gap: clamp(4px, 1cqw, 12px); }
 .overlay h2 {
   color: var(--snow);
@@ -285,6 +283,25 @@
   background: #722631;
   box-shadow: inset 0 2px #541d28, 0 2px #67402a, 0 4px #121915;
 }
+
+.primary-button.serve-button {
+  position: absolute;
+  inset-inline: 0;
+  bottom: clamp(48px, 17cqh, 130px);
+  width: max-content;
+  margin: auto;
+  min-width: clamp(138px, 18cqw, 188px);
+  min-height: clamp(48px, 10cqh, 64px);
+  font: 400 clamp(1.25rem, 4cqh, 1.625rem)/1 'Cubic 11', 'Microsoft JhengHei', sans-serif;
+  touch-action: manipulation;
+}
+.serve-button::before {
+  content: '';
+  border: .36em solid transparent;
+  border-left: .55em solid var(--field-gold);
+  margin-right: .15em;
+}
+#game-view .serve-button:focus-visible { outline: 3px solid white; outline-offset: 5px; }
 
 .game-deck {
   display: flex;

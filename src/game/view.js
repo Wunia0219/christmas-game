@@ -1,6 +1,7 @@
 import { reducedMotion } from '../shared/motion.js';
 import { Application, Container, Graphics } from 'pixi.js';
 import { BALL_RADIUS, BARRIER, CANNON, END_MESSAGES, GUARD, HEIGHT, PADDLE, TIME_BONUS_RATE, TNT, WIDTH } from './constants.js';
+import { bindPaddlePointer } from './paddle-pointer.js';
 import { Game } from './game.js';
 import { playLaunchSound, playSound } from './sound.js';
 import { assist, bonusBallColor, brickColor, drawBall, drawBrick, drawDrop, drawGiftSparkles, drawHardCrack, drawPaddleImpact, drawRail, drawShot, drawSpark, heartClipPath, loadGameTextures, makeCannon, makePaddle } from './art.js';
@@ -19,7 +20,15 @@ const clockValue = byId('time-value');
 const clockPixels = byId('time-pixels');
 const launchCountdown = byId('launch-countdown');
 const countdownPixels = byId('countdown-pixels');
-const serveHint = byId('serve-hint');
+// 舊分頁可能在更新後才啟用球場，按鈕隨遊戲程式建立。
+const serveButton = document.createElement('button');
+serveButton.className = 'button primary-button serve-button';
+serveButton.id = 'serve-button';
+serveButton.type = 'button';
+serveButton.textContent = '再發球';
+serveButton.hidden = true;
+launchCountdown.after(serveButton);
+if (byId('serve-hint')) byId('controls').textContent = '左右滑動移動球拍。漏接後，按「再發球」或鍵盤 ↑ 繼續。';
 const scorePopups = byId('score-popups');
 const lives = byId('lives');
 const lifeLossFlash = byId('life-loss-flash');
@@ -37,8 +46,6 @@ const hardFlashDuration = 0.14;
 const ballFlashDuration = 0.26;
 const paddleImpactDuration = 0.11;
 const heartPulseDuration = 340;
-const heartSquashDuration = 0.065;
-const heartSpinSpeed = 5;
 const multiballScoreLift = 34;
 const buffMessages = { wide: '球拍變長了！', guards: '底線有護盾了！', cannons: '兩邊的砲台啟動了！' };
 const number = (value, digits) => String(value).padStart(digits, '0');
@@ -102,6 +109,8 @@ export async function initGame({ onRunEnd }) {
     resolution: 1, // The visible field sets its actual pixel budget on resize.
     preference: ['webgl', 'canvas'],
   });
+  // 球場統一處理輸入。
+  app.stage.eventMode = 'none';
   byId('canvas-layer').appendChild(app.canvas);
   const textures = await loadGameTextures();
 
@@ -151,10 +160,6 @@ export async function initGame({ onRunEnd }) {
     if (event === 'miss') {
       paddleImpacts.length = 0;
       startLifeLoss(payload.x);
-      return;
-    }
-    if (event === 'heart-bounce') {
-      announcement.textContent = `愛心彈了 ${payload.count} 下。`;
       return;
     }
     if (event === 'heart-catch') {
@@ -219,8 +224,7 @@ export async function initGame({ onRunEnd }) {
   let displayedLaunchNumber;
   let scorePulse;
   let displayedLives;
-  let pointerX;
-  let gesture;
+  const pointer = bindPaddlePointer(field, game, () => !reportedRunEnd && game.phase !== 'level-clear');
 
   function startBlast({ brick, x, y }) {
     const startedAt = performance.now();
@@ -421,22 +425,24 @@ export async function initGame({ onRunEnd }) {
     if (displayedPhase === phase && !levelChanged) return;
     displayedPhase = phase;
     frame.dataset.phase = phase;
-    if (phase === 'serve') announcement.textContent = `剩下 ${game.lives} 條命。輕點球場發球。`;
+    if (phase === 'serve') announcement.textContent = `剩下 ${game.lives} 條命。按「再發球」或鍵盤 ↑ 繼續。`;
     else if (clearing) {
       announcement.textContent = END_MESSAGES[phase] ?? '過關了。';
       scorePulse?.cancel();
       scorePopups.replaceChildren();
-      pointerX = undefined;
-      gesture = undefined;
+      pointer.clear();
     } else if (settling) announcement.textContent = END_MESSAGES[game.phase];
     else if (phaseMessages[phase]) announcement.textContent = phaseMessages[phase];
     launchCountdown.hidden = phase !== 'countdown';
-    serveHint.hidden = phase !== 'serve';
+    serveButton.hidden = phase !== 'serve';
   }
 
+  serveButton.addEventListener('click', () => {
+    if (!serveButton.hidden && game.phase === 'serve') primaryAction();
+  });
+
   function primaryAction() {
-    if (game.phase !== 'ready' && game.phase !== 'serve') return;
-    hideLifeLoss();
+    if (lifeLoss || (game.phase !== 'ready' && game.phase !== 'serve')) return;
     game.action();
     if (game.phase === 'countdown') phaseStartedAt = performance.now();
     syncHud();
@@ -522,10 +528,7 @@ export async function initGame({ onRunEnd }) {
         giftDropStartedAt.set(drop, startedAt);
         drawGiftSparkles(dropSparkles, x, y, game.playTime - startedAt, reduced);
       }
-      const airborneTime = drop.bouncedAt !== undefined && !reduced ? game.playTime - drop.bouncedAt : null;
-      const compression = airborneTime === null ? 0 : Math.max(0, 1 - airborneTime / heartSquashDuration);
-      const rotation = airborneTime === null ? 0 : Math.max(0, airborneTime - heartSquashDuration) * heartSpinSpeed;
-      drawDrop(powerUps, x, y, kind, compression, rotation);
+      drawDrop(powerUps, x, y, kind);
     }
     const guardWarning = expiryWarning(game.effectTimeLeft('guards'));
     for (const { x } of game.guards) {
@@ -637,7 +640,11 @@ export async function initGame({ onRunEnd }) {
         }
       }
     } else {
-      game.update(seconds, { direction, pointerX, elapsedSeconds: game.phase === 'countdown' ? visibleSeconds : elapsedSeconds });
+      game.update(seconds, {
+        direction, pointerX: pointer.target, touch: pointer.touch,
+        elapsedSeconds: game.phase === 'countdown' ? visibleSeconds : elapsedSeconds,
+      });
+      pointer.finishFrame();
     }
     syncHud();
     renderPlayfield();
@@ -650,10 +657,10 @@ export async function initGame({ onRunEnd }) {
     if (event.defaultPrevented || gameView.hidden || gameView.inert || event.ctrlKey || event.metaKey || event.altKey) return;
     if (leftKeys.includes(event.code) || rightKeys.includes(event.code)) {
       event.preventDefault();
-      pointerX = undefined;
+      if (pointer.target !== undefined) pointer.clear();
       keys.add(event.code);
     }
-    const serveKey = event.code === 'ArrowUp' && !event.target.closest?.('button, a');
+    const serveKey = event.code === 'ArrowUp' && (event.target === serveButton || !event.target.closest?.('button, a'));
     const activateField = event.target === field && game.phase === 'serve' && ['Space', 'Enter'].includes(event.code);
     if (serveKey || activateField) {
       event.preventDefault();
@@ -664,63 +671,13 @@ export async function initGame({ onRunEnd }) {
 
   function clearMovement() {
     keys.clear();
-    pointerX = undefined;
-    gesture = undefined;
-    game.stopPaddle();
+    pointer.clear();
   }
   window.addEventListener('blur', clearMovement);
   document.addEventListener('fullscreenchange', clearMovement);
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) clearMovement();
   });
-
-  function moveToPointer(event) {
-    const bounds = field.getBoundingClientRect();
-    if (!bounds.width) return;
-    const scale = game.width / bounds.width;
-    pointerX = gesture?.paddleX === undefined
-      ? (event.clientX - bounds.left) * scale
-      : gesture.paddleX + (event.clientX - gesture.x) * scale;
-  }
-
-  field.addEventListener('pointerdown', (event) => {
-    if (gesture || reportedRunEnd || game.phase === 'level-clear' || event.target.closest('button') || !event.isPrimary || event.button !== 0) return;
-    field.focus({ preventScroll: true });
-    const mouse = event.pointerType === 'mouse';
-    gesture = {
-      id: event.pointerId, x: event.clientX, y: event.clientY, paddleX: mouse ? undefined : game.paddleX,
-      dragged: false, canServe: game.phase === 'serve',
-    };
-    if (mouse) moveToPointer(event);
-    else pointerX = undefined;
-    field.setPointerCapture(event.pointerId);
-  });
-  field.addEventListener('pointermove', (event) => {
-    if (reportedRunEnd || game.phase === 'level-clear' || event.target.closest('button')) return;
-    if (gesture?.id === event.pointerId) {
-      gesture.dragged ||= Math.hypot(event.clientX - gesture.x, event.clientY - gesture.y) > 9;
-      moveToPointer(event);
-    } else if (!gesture && event.pointerType === 'mouse') {
-      moveToPointer(event);
-    }
-  });
-  field.addEventListener('pointerup', (event) => {
-    if (gesture?.id !== event.pointerId) return;
-    gesture.dragged ||= Math.hypot(event.clientX - gesture.x, event.clientY - gesture.y) > 9;
-    if (gesture.paddleX !== undefined) pointerX = undefined;
-    else if (gesture.dragged) moveToPointer(event);
-    const tapToServe = !gesture.dragged && gesture.canServe && game.phase === 'serve';
-    gesture = undefined;
-    if (tapToServe) primaryAction();
-  });
-  function cancelGesture(event) {
-    if (gesture?.id !== event.pointerId) return;
-    gesture = undefined;
-    pointerX = undefined;
-    game.stopPaddle();
-  }
-  field.addEventListener('pointercancel', cancelGesture);
-  field.addEventListener('lostpointercapture', cancelGesture);
 
   byId('overlay').hidden = true;
   syncHud();
@@ -741,8 +698,7 @@ export async function initGame({ onRunEnd }) {
       clearFieldShake();
       paddleImpacts.length = 0;
       scorePopups.replaceChildren();
-      pointerX = undefined;
-      gesture = undefined;
+      pointer.clear();
     }
     // Pixels only: physics, touch coordinates and the HUD keep their original dimensions.
     const density = Math.min(devicePixelRatio, 2, Math.sqrt(2073600 / (width * height)));

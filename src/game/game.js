@@ -193,14 +193,21 @@ export class Game {
     return this.paddleVelocity * seconds - change * rampTime / 2;
   }
 
-  updatePaddle(seconds, direction, pointerX) {
+  updatePaddle(seconds, direction, pointerX, touch) {
     const speed = this.paddleSpeed;
     const topSpeed = speed * POINTER_SPEED_MULTIPLIER;
     let offset;
     if (!direction && pointerX !== undefined) {
-      this.pointerSteering = true;
       const target = this.clampPaddleX(pointerX);
       const distance = target - this.paddleX;
+      if (touch) {
+        // 觸控保留限速，省去滑鼠慣性。
+        const travel = topSpeed * seconds;
+        this.movePaddle(this.paddleX + clamp(distance, -travel, travel));
+        this.stopPaddle();
+        return;
+      }
+      this.pointerSteering = true;
       const braking = topSpeed / POINTER_BRAKE_SECONDS;
       // 預留一步的煞車距離，讓接近目標時的速度逐步降到零。
       const brakingStep = braking * seconds;
@@ -339,12 +346,12 @@ export class Game {
     return closest;
   }
 
-  update(seconds, { direction = 0, pointerX, elapsedSeconds = seconds } = {}) {
+  update(seconds, { direction = 0, pointerX, touch = false, elapsedSeconds = seconds } = {}) {
     if (this.phase !== 'playing') {
       if (this.phase === 'ready' || this.phase === 'countdown' || this.phase === 'serve') {
         while (seconds > 0 && (direction || pointerX !== undefined || this.paddleVelocity)) {
           const step = Math.min(seconds, MAX_STEP);
-          this.updatePaddle(step, direction, pointerX);
+          this.updatePaddle(step, direction, pointerX, touch);
           seconds -= step;
         }
       }
@@ -363,19 +370,19 @@ export class Game {
     while (seconds > 0 && this.phase === 'playing' && this.timeLeft > CLOCK_EPSILON) {
       const step = Math.min(seconds, MAX_STEP, this.timeLeft);
       this.timeLeft -= step;
-      this.updatePlay(step, direction, pointerX);
+      this.updatePlay(step, direction, pointerX, touch);
       seconds -= step;
     }
     this.advanceClock(seconds);
   }
 
-  updatePlay(seconds, direction, pointerX) {
+  updatePlay(seconds, direction, pointerX, touch) {
     this.playTime += seconds;
     if (this.effectTimeLeft('guards') === 0) this.guards.length = 0;
     if (this.effectTimeLeft('barrier') === 0) this.barriers.length = 0;
 
     const paddleStartX = this.paddleX;
-    this.updatePaddle(seconds, direction, pointerX);
+    this.updatePaddle(seconds, direction, pointerX, touch);
     const paddleVelocity = (this.paddleX - paddleStartX) / seconds;
 
     // 新生的球與砲彈從下一步開始移動。
@@ -397,6 +404,8 @@ export class Game {
     }
 
     if (this.balls.length === 0) {
+      // 同一步內，先結算最後一球越界前已接到的愛心。
+      if (this.drops.length) this.updateDrops(lastExitTime, paddleStartX, paddleVelocity, true);
       this.lives -= 1;
       this.phase = this.lives > 0 ? 'serve' : 'lost';
       this.clearPowerUps();
@@ -454,19 +463,30 @@ export class Game {
     }
   }
 
-  updateDrops(seconds, paddleStartX, paddleVelocity) {
+  updateDrops(seconds, paddleStartX, paddleVelocity, heartsOnly = false) {
     for (let index = this.drops.length - 1; index >= 0; index -= 1) {
       const drop = this.drops[index];
+      if (heartsOnly && drop.kind !== 'heart') continue;
+      let speed = DROP_SPEED;
       if (drop.kind === 'heart') {
-        if (this.updateHeartDrop(drop, seconds, paddleStartX, paddleVelocity)) this.drops.splice(index, 1);
-        continue;
+        const nextVy = Math.min(HEART.fallSpeed, drop.vy + HEART.popGravity * seconds);
+        speed = (drop.vy + nextVy) / 2;
+        drop.vy = nextVy;
       }
-      const falling = { x: drop.x, y: drop.y, vx: 0, vy: DROP_SPEED };
-      const time = paddleContactTime(falling, paddleStartX, this.paddleY, paddleVelocity, this.paddleWidth, DROP_RADIUS);
-      drop.y += DROP_SPEED * seconds;
+      const falling = { x: drop.x, y: drop.y, vx: 0, vy: speed };
+      const time = speed > 0
+        ? paddleContactTime(falling, paddleStartX, this.paddleY, paddleVelocity, this.paddleWidth, DROP_RADIUS)
+        : null;
+      drop.y += speed * seconds;
       if (time !== null && time <= seconds) {
         this.drops.splice(index, 1);
-        if (drop.kind === 'shrink') {
+        if (drop.kind === 'heart') {
+          const restored = this.lives < LIVES;
+          const points = restored ? 0 : HEART.catchPoints;
+          if (restored) this.lives += 1;
+          this.score += points;
+          this.onEvent('heart-catch', { x: drop.x, y: this.paddleY - DROP_RADIUS, restored, points });
+        } else if (drop.kind === 'shrink') {
           this.effects.shrink = this.playTime + SHRINK_DURATION;
           this.onEvent('shrink');
         } else {
@@ -476,65 +496,6 @@ export class Game {
         this.drops.splice(index, 1);
       }
     }
-  }
-
-  updateHeartDrop(drop, seconds, paddleStartX, paddleVelocity) {
-    let remaining = seconds;
-    let paddleX = paddleStartX;
-    while (remaining > 0) {
-      const { x, y, vx, vy, bounces } = drop;
-      const wallX = vx < 0 ? DROP_RADIUS : this.width - DROP_RADIUS;
-      const wallTime = vx === 0 ? Infinity : Math.max(0, (wallX - x) / vx);
-      const step = Math.min(remaining, wallTime);
-      const nextVy = bounces === 0
-        ? Math.min(HEART.fallSpeed, vy + HEART.popGravity * step)
-        : vy + HEART.reboundGravity * step;
-      const verticalSpeed = (vy + nextVy) / 2;
-      const contact = step > 0 && verticalSpeed > 0
-        ? paddleContactTime({ x, y, vx, vy: verticalSpeed }, paddleX, this.paddleY, paddleVelocity, this.paddleWidth, DROP_RADIUS)
-        : null;
-
-      if (contact !== null && contact <= step) {
-        const contactX = x + vx * contact;
-        const contactY = this.paddleY - DROP_RADIUS;
-        if (bounces > 0) {
-          const restored = this.lives < LIVES;
-          const points = restored ? 0 : HEART.catchPoints;
-          if (restored) this.lives += 1;
-          this.score += points;
-          this.onEvent('heart-catch', { x: contactX, y: contactY, restored, points });
-          return true;
-        }
-
-        remaining -= contact;
-        paddleX += paddleVelocity * contact;
-        const intoCourt = contactX < this.width / 2 ? 1 : -1;
-        const direction = Math.sign(vx) || Math.sign(contactX - paddleX) || intoCourt;
-        Object.assign(drop, {
-          x: contactX,
-          y: contactY,
-          vx: direction * HEART.lateralSpeed,
-          vy: -Math.sqrt(2 * HEART.reboundGravity * HEART.reboundHeight),
-          bounces: bounces + 1,
-          bouncedAt: this.playTime - remaining,
-        });
-        this.onEvent('heart-bounce', { count: drop.bounces });
-        continue;
-      }
-
-      if (wallTime <= remaining) {
-        drop.x = wallX;
-        drop.vx = -vx;
-      } else {
-        drop.x = x + vx * step;
-      }
-      drop.y = y + verticalSpeed * step;
-      drop.vy = nextVy;
-      remaining -= step;
-      paddleX += paddleVelocity * step;
-    }
-
-    return drop.y > this.height + DROP_RADIUS;
   }
 
   activateBuff(kind) {
@@ -674,7 +635,7 @@ export class Game {
     }
     if (brick.kind === 'buff' || brick.kind === 'shrink' || brick.kind === 'heart') {
       const drop = { x: brick.x + brick.width / 2, y: brick.y + brick.height / 2, kind: brick.kind };
-      if (brick.kind === 'heart') Object.assign(drop, { vx: 0, vy: -HEART.popSpeed, bounces: 0 });
+      if (brick.kind === 'heart') drop.vy = -HEART.popSpeed;
       this.drops.push(drop);
     }
     if (brick.kind === 'shield') this.shieldAdjacentBricks(brick);

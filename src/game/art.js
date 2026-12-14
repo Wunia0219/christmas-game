@@ -318,21 +318,9 @@ export function drawHeart(graphic, x, y, width, alpha = 1) {
     .rect(left + width / 8, top + height / 7, width / 4, height / 7).fill({ color: 0xffb19a, alpha });
 }
 
-export function drawDrop(graphic, x, y, kind, compression = 0, rotation = 0) {
+export function drawDrop(graphic, x, y, kind) {
   if (kind === 'heart') {
-    if (compression > 0) {
-      graphic.save().setTransform(1 + 0.18 * compression, 0, 0, 1 - 0.42 * compression, x, y + DROP_RADIUS);
-      drawHeart(graphic, 0, -DROP_RADIUS, DROP_RADIUS * 2);
-      graphic.restore();
-    } else if (rotation !== 0) {
-      const cos = Math.cos(rotation);
-      const sin = Math.sin(rotation);
-      graphic.save().setTransform(cos, sin, -sin, cos, x, y);
-      drawHeart(graphic, 0, 0, DROP_RADIUS * 2);
-      graphic.restore();
-    } else {
-      drawHeart(graphic, x, y, DROP_RADIUS * 2);
-    }
+    drawHeart(graphic, x, y, DROP_RADIUS * 2);
     return;
   }
   if (kind === 'shrink') {

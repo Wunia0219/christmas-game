@@ -38,6 +38,20 @@ test('late rankings cannot replace a more recent refresh or player selection', a
   assert.equal(rendered[0].label, '乙');
 });
 
+test('an older board reply cannot undo a settled score in the offline cache', async t => {
+  const { observeStatus, readBoard, accepted, disconnected } = await import('../src/activity/device-play.js');
+  observeStatus({ authorized: true, bindingId: 'ranking-test' });
+  const reply = Promise.withResolvers();
+  t.mock.method(globalThis, 'fetch', () => reply.promise);
+  const beforeSettlement = readBoard();
+  const rankings = [{ label: '小鹿', score: 280, rank: 1 }];
+  accepted({ session: 'test', bindingId: 'ranking-test', id: 'test-run' }, { rankings });
+  reply.resolve(Response.json({ rankings: [{ label: '小鹿', score: 30, rank: 1 }] }));
+  assert.deepEqual(await beforeSettlement, rankings);
+  disconnected();
+  assert.deepEqual(await readBoard(), rankings);
+});
+
 test('a hidden lobby skips reads and catches up when it becomes visible', async () => {
   let visible = false, reads = 0, rendered;
   const rankings = createLobbyRankings({

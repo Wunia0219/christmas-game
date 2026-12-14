@@ -212,6 +212,37 @@ function drawSettlementBoard(ctx, result, standings, phase, elapsed, reduced) {
   text(ctx, summary, 280, 375, 18, gold);
 }
 
+export async function transitionToLobby(showLobby) {
+  const root = document.documentElement;
+  // 雙欄大廳可直接銜接兩張排行榜。
+  const sideBySide = matchMedia('(min-width: 781px), (orientation: landscape) and (min-width: 560px)');
+  if (!reducedMotion.matches && document.startViewTransition && sideBySide.matches) {
+    root.classList.add('returning-from-settlement');
+    try {
+      const transition = document.startViewTransition(showLobby);
+      // 瀏覽器略過動畫時仍會切換畫面。
+      transition.ready.catch(() => {});
+      await transition.finished;
+      return;
+    } finally {
+      root.classList.remove('returning-from-settlement');
+    }
+  }
+
+  const winter = document.createElement('div');
+  winter.className = 'return-winter';
+  winter.setAttribute('aria-hidden', 'true');
+  document.body.append(winter);
+  const duration = reducedMotion.matches ? 80 : 320;
+  try {
+    await winter.animate([{ opacity: 0 }, { opacity: 1 }], duration).finished.catch(() => {});
+    showLobby();
+    await winter.animate([{ opacity: 1 }, { opacity: 0 }], duration).finished.catch(() => {});
+  } finally {
+    winter.remove();
+  }
+}
+
 export function hideSettlement() {
   panel.hidden = true;
   announcement.textContent = '';
