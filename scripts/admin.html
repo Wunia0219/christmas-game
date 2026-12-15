@@ -41,6 +41,17 @@
       </section>
       </div>
     </details>
+    <details id="recent-play" class="admin-panel" hidden>
+      <summary>最近遊玩</summary>
+      <p id="recent-status" role="status"></p>
+      <div id="recent-table-region" hidden>
+        <table aria-label="最近完成的遊玩輪次">
+          <thead><tr><th scope="col">真實姓名</th><th scope="col">遊戲暱稱</th><th scope="col">最近遊玩時間</th><th scope="col">本輪次數</th></tr></thead>
+          <tbody id="recent-rows"></tbody>
+        </table>
+      </div>
+      <button type="button" id="recent-retry" hidden>重新連線</button>
+    </details>
     <section class="admin-panel admin-data" hidden aria-labelledby="data-title">
       <div class="admin-data-heading"><h2 id="data-title">資料庫</h2><button id="read-data" disabled>查閱玩家資料</button></div>
       <div class="admin-data-tools">

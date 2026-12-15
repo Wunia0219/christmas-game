@@ -80,8 +80,11 @@ test('deferred signup stays out of the directory and board until a positive resu
       assert.deepEqual(result.rankings, []);
     }
     assert.deepEqual(call('admin/data')[1].players, []);
-    const saved = JSON.stringify(activity.snapshotGame());
-    for (const privateValue of ['冬雨', phone, realName]) assert.ok(!saved.includes(privateValue));
+    const { recent, ...game } = activity.snapshotGame();
+    const saved = JSON.stringify(game);
+    for (const privateValue of ['冬雨', phone, realName, identity.profileId]) assert.ok(!saved.includes(privateValue));
+    assert.deepEqual(recent.rows.map(({ name, completed }) => [name, completed]), [['冬雨', 2]]);
+    for (const privateValue of [phone, realName, identity.profileId]) assert.ok(!JSON.stringify(recent).includes(privateValue));
 
     const scored = { ...identity, id: start(), bindingId, score: 250 };
     assert.equal(call('settle-device', { ...scored, profileId: ticket() })[0], 400);
@@ -98,6 +101,7 @@ test('deferred signup stays out of the directory and board until a positive resu
     const { players: [player] } = call('admin/data')[1];
     assert.equal(player.realName, realName);
     assert.equal(player.phone, login.phone || null);
+    assert.equal(activity.recentView()[0].completed, 3);
   }
 });
 
@@ -127,8 +131,11 @@ test('an offline zero-score receipt cannot change after the player later joins t
   const identity = { loginName: '新雪', realName, profileId: ticket(), profileVersion: 2 };
   const zero = offline(identity, 0);
   assert.equal(call('settle-device', zero)[1].current.rank, null);
-  const raw = JSON.stringify(activity.snapshotGame());
+  const { recent, ...game } = activity.snapshotGame();
+  const raw = JSON.stringify(game);
   for (const privateValue of [identity.loginName, realName, identity.profileId]) assert.ok(!raw.includes(privateValue));
+  assert.deepEqual(recent.rows.map(({ name, completed }) => [name, completed]), [['新雪', 1]]);
+  assert.equal(activity.recentView()[0].realName, realName);
   assert.equal(call('settle-device', offline(identity, 30))[1].current.score, 30);
   for (const score of [0, 90]) {
     const [status, replay] = call('settle-device', { ...zero, score });
@@ -137,6 +144,27 @@ test('an offline zero-score receipt cannot change after the player later joins t
     assert.equal(replay.totalPlays, 1);
     assert.equal(replay.rankings[0].score, 30);
   }
+  assert.equal(activity.recentView()[0].completed, 2);
+});
+
+test('recent play groups consecutive completions and retains the five latest turns', () => {
+  const { call, activity } = fixture();
+  const names = ['小麋鹿', '雪球'];
+  const ended = Date.now() - 60_000;
+  for (const loginName of names) assert.equal(call('register', { loginName, realName })[0], 200);
+  for (const loginName of [names[0], names[0], names[1], names[0]]) {
+    const { id } = call('start', { loginName })[1];
+    assert.equal(call('settle', { id, score: 30, ended })[0], 200);
+  }
+  assert.deepEqual(activity.recentView().map(({ name, completed }) => [name, completed]),
+    [['小麋鹿', 1], ['雪球', 1], ['小麋鹿', 2]]);
+  assert.equal(activity.recentView()[0].at, ended);
+  for (const loginName of [names[1], names[0], names[1]]) {
+    const { id } = call('start', { loginName })[1];
+    assert.equal(call('settle', { id, score: 30 })[0], 200);
+  }
+  assert.deepEqual(activity.recentView().map(({ name, completed }) => [name, completed]),
+    [['雪球', 1], ['小麋鹿', 1], ['雪球', 1], ['小麋鹿', 1], ['雪球', 1]]);
 });
 
 test('field checks are read-only, hide personal data, allow namesakes and keep phone lookups admin-only', () => {

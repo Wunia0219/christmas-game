@@ -90,13 +90,24 @@ if (['build', 'production', 'cloud'].includes(mode)) {
 } else if (mode === 'dev' || mode === 'preview') {
   const port = Number(portArgument ?? 4276);
   activityDocument(environment);
-  const activity = createActivity(undefined, undefined, undefined, { environment });
+  const recentListeners = new Set();
+  const activity = createActivity(undefined, undefined, undefined, { environment, onRecent: rows => {
+    for (const listener of recentListeners) listener(rows);
+  } });
   const server = createServer(async (request, response) => {
     if (!['127.0.0.1', 'localhost'].some((host) => request.headers.host === host + ':' + port)) {
       response.writeHead(403).end();
       return;
     }
     const pathname = new URL(request.url, 'http://localhost').pathname;
+    if (pathname === '/api/admin/recent' && request.method === 'GET') {
+      response.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store' });
+      const send = rows => response.write('data: ' + JSON.stringify(rows) + '\n\n');
+      recentListeners.add(send);
+      response.on('close', () => recentListeners.delete(send));
+      send(activity.recentView());
+      return;
+    }
     if (pathname.startsWith('/api/')) return serveApi(request, response, activity, pathname);
     if (pathname === '/admin') {
       response.writeHead(302, { Location: '/admin/', 'Cache-Control': 'no-store' }).end();

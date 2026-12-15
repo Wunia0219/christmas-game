@@ -1,6 +1,6 @@
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
-import { createActivity, isAdminPath } from '../scripts/activity.mjs';
+import { createActivity, isAdminPath, recentLimit, recentNameScope } from '../scripts/activity.mjs';
 import { firestore } from './firestore.mjs';
 import { adminPhoneStorage } from './admin-phone.mjs';
 
@@ -40,7 +40,9 @@ export async function activityResponse(request, env, store = firestore(env), ver
   const editingPlayer = path === '/api/admin/player';
   const checkingContact = path === '/api/admin/check-phone';
   const readingDatabase = path === '/api/admin/data';
-  if (readingDatabase && method !== 'GET') return reply(405, { error: '此功能僅供查閱。' });
+  const resolvingRecentNames = path === '/api/admin/recent-names';
+  if ((readingDatabase && method !== 'GET') || (resolvingRecentNames && method !== 'POST'))
+    return reply(405, { error: '不支援的操作' });
   if (method === 'POST' && ![url.origin, env.PLAYER_ORIGIN].includes(request.headers.get('Origin'))) {
     return reply(403, { error: '請從活動頁面進入遊戲。' });
   }
@@ -49,12 +51,18 @@ export async function activityResponse(request, env, store = firestore(env), ver
   if (method === 'POST') {
     try {
       const body = await request.text();
-      if (body.length > 2048) return reply(413, { error: '請求過大' });
+      if (body.length > (resolvingRecentNames ? 4096 : 2048)) return reply(413, { error: '請求過大' });
       data = JSON.parse(body);
       if (!data || typeof data !== 'object' || Array.isArray(data)) throw Error();
     } catch { return reply(400, { error: '無效的請求' }); }
   }
   if (!env.ACTIVITY_SECRET) throw Error('Missing activity secret');
+  const contactStorage = adminPhoneStorage(env.ACTIVITY_SECRET, env.ACTIVITY_ENVIRONMENT);
+  if (resolvingRecentNames) {
+    if (!Array.isArray(data.sealedNames) || data.sealedNames.length > recentLimit ||
+      data.sealedNames.some(name => typeof name !== 'string' || name.length > 512)) return reply(400, { error: '無效的請求' });
+    return reply(200, { names: data.sealedNames.map(name => contactStorage.open(name, recentNameScope)) });
+  }
   const mac = (purpose, value) => createHmac('sha256', env.ACTIVITY_SECRET).update(purpose + ':' + value).digest();
   const cookie = (request.headers.get('Cookie') || '').split(';').map(s => s.trim()).find(s => s.startsWith(cookieName + '='));
   const match = cookie?.slice(cookieName.length + 1).match(/^([0-9a-f]{32})\.([0-9a-f]{64})$/);
@@ -83,7 +91,7 @@ export async function activityResponse(request, env, store = firestore(env), ver
     if (device && state.binding?.device === device) lastBoundDevice.set(scope, device);
     const activity = createActivity(Date.now, state, value => mac('password', value), {
       game, environment: env.ACTIVITY_ENVIRONMENT, playerKey: phone => mac('player', phone).toString('hex'),
-      contactStorage: adminPhoneStorage(env.ACTIVITY_SECRET, env.ACTIVITY_ENVIRONMENT),
+      contactStorage,
     });
     if (readingDatabase || checkingContact || path === '/api/check-player') return reply(...activity.handle(path, method, data, expected, device));
     const before = JSON.stringify(activity.snapshotControl());
@@ -101,7 +109,8 @@ export async function activityResponse(request, env, store = firestore(env), ver
     const next = activity.snapshotControl();
     const gameChanged = includeGame && activity.hasGameChanges();
     if (!gameChanged && before === JSON.stringify(next) && throttle === (state.throttle ?? null)) return reply(code, result);
-    if (await store.save({ ...next, throttle }, version, gameChanged ? activity.snapshotGame() : undefined)) return reply(code, result);
+    if (await store.save({ ...next, throttle }, version, gameChanged ? activity.snapshotGame() : undefined,
+      activity.changedRecent())) return reply(code, result);
   }
   return reply(503, { error: '活動狀態剛更新，請再試一次。' });
 }

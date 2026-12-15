@@ -25,6 +25,8 @@
 3. **核對資料**　管理員與工作人員可在[正式後台](https://ds-xmas.netlify.app/admin/)查閱名單，修改電話與備註後按「儲存」。搜尋真實姓名可直接輸入任意順序的字，符合的字會反白。只有管理員可以控制活動和裝置。
 4. **收場**　大廳顯示「暫估排名」時，先恢復連線並等候補送。「等結算後關閉」允許原裝置完成補送。立即關閉、解除綁定或重開新活動會使舊場次失效。
 
+後台的「最近遊玩」只在展開時接收更新，顯示最近五輪的真實姓名、遊戲暱稱、最近結算時間和完成局數。活動中連續收到同一暱稱的結算會累加本輪局數，正常結算的零分局也會列出。離線場次在補送成功後顯示。總紀錄仍由「查閱玩家資料」按需載入。
+
 ## 遊戲與計分
 
 - 每局 3 條命，三關共用 120 秒。進場與換關倒數 3 秒自動發球。漏接後暫停計時，點「再發球」按鈕或按 ↑ 繼續。輕點球場不會發球。拖曳、移動滑鼠或按 ←／→、A／D 移動平台。
@@ -47,5 +49,5 @@
 兩個環境共用 `ds-xmas` 資料庫，依服務帳號 UID 隔離。電話、真實姓名與備註加密保存。
 
 1. 執行 `npm test` 及 `npm run build:production`。確認 `dist/_redirects` 指向 `ds-xmas-activity-production.nini900219.workers.dev`。一般本機建置會重新產生 `dist/`，發布前請使用正式建置指令。
-2. 用 `npx wrangler deploy --env production --dry-run` 驗證 Worker 可打包。正式環境須保留原有的 `ACTIVITY_SECRET`、`STORE_EMAIL`、`STORE_PASSWORD`、`FIREBASE_API_KEY`，並在 Firebase 允許正式登入網域。
+2. 用 `npx wrangler deploy --env production --dry-run` 驗證 Worker 可打包。正式環境須保留原有的 `ACTIVITY_SECRET`、`STORE_EMAIL`、`STORE_PASSWORD`、`FIREBASE_API_KEY`，並在 Firebase 允許正式登入網域。首次發布「最近遊玩」時，先發布 `firestore.rules`，再更新 Worker，讓結算交易可以寫入摘要文件。
 3. 確認發布後，先部署正式 Worker，再手動發布整個 `dist/` 到正式 Netlify 站。保留舊分頁的結算相容性。上線後核對玩家入口、API 代理與後台登入。

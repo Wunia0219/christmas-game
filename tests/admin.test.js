@@ -29,6 +29,7 @@ test('admin guides first-time setup and restores controls after overlapping refr
         hidden: false,
         querySelector: element,
         querySelectorAll: () => [],
+        replaceChildren() {},
         close() { this.open = false; },
       });
     }
@@ -37,10 +38,16 @@ test('admin guides first-time setup and restores controls after overlapping refr
   globalThis.document = { querySelector: element };
   globalThis.location = { pathname: '/', protocol: 'http:' };
   globalThis.ResizeObserver = class { observe() {} };
+  const streams = [];
+  globalThis.EventSource = class {
+    constructor(path) { this.path = path; streams.push(this); }
+    close() { this.closed = true; }
+  };
   t.after(() => {
     delete globalThis.document;
     delete globalThis.location;
     delete globalThis.ResizeObserver;
+    delete globalThis.EventSource;
   });
 
   const initial = { environment: 'test', passwordVersion: 0, session: null, bindingId: null, active: 0 };
@@ -69,6 +76,18 @@ test('admin guides first-time setup and restores controls after overlapping refr
   });
 
   await import('../scripts/admin.js');
+  assert.equal(streams.length, 0);
+  const recent = element('#recent-play');
+  recent.open = true;
+  recent.ontoggle();
+  assert.equal(streams.length, 1);
+  assert.equal(streams[0].path, '/api/admin/recent');
+  streams[0].onmessage({ data: '[]' });
+  assert.equal(element('#recent-status').textContent, '目前還沒有完成的遊玩紀錄。');
+  recent.open = false;
+  recent.ontoggle();
+  assert.equal(streams[0].closed, true);
+  assert.equal(reads, 1);
   const toggle = element('#toggle');
   assert.equal(toggle.textContent, '產生活動密碼');
   assert.equal(toggle.disabled, false);

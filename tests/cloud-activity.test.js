@@ -144,11 +144,30 @@ test('test and production use separate Firestore documents and the admin viewer 
   const stage = { ...shared, ACTIVITY_ENVIRONMENT: 'test' };
   const production = { ...shared, ACTIVITY_ENVIRONMENT: 'production' };
   const documents = new Map();
+  const recentDocuments = new Map();
   const calls = [];
+  let rejectNextCommit = false;
   t.mock.method(globalThis, 'fetch', async (address, options) => {
     const url = new URL(address);
     if (url.hostname === 'identitytoolkit.googleapis.com') return Response.json({ idToken: 'mock', expiresIn: 3600 });
     assert.equal(url.hostname, 'firestore.googleapis.com');
+    if (url.pathname.endsWith('/documents:commit')) {
+      assert.equal(options.method, 'POST');
+      const { writes: [activity, recent] } = JSON.parse(options.body);
+      const id = activity.update.name.split('/').at(-1);
+      assert.equal(recent.update.name, `projects/demo-xmas/databases/(default)/documents/recentPlay/${id}`);
+      assert.deepEqual(activity.updateMask.fieldPaths, ['control', 'game']);
+      calls.push(['COMMIT', id]);
+      const doc = documents.get(id);
+      if (rejectNextCommit) {
+        rejectNextCommit = false;
+        return Response.json({ error: { status: 'FAILED_PRECONDITION' } }, { status: 400 });
+      }
+      assert.equal(activity.currentDocument.updateTime, doc.updateTime);
+      documents.set(id, { fields: { ...doc.fields, ...activity.update.fields }, updateTime: new Date().toISOString() });
+      recentDocuments.set(id, JSON.parse(recent.update.fields.rows.stringValue));
+      return Response.json({});
+    }
     assert.match(url.pathname, /^\/v1\/projects\/demo-xmas\/databases\/\(default\)\/documents\/activity\/(control|production)$/);
     const id = url.pathname.split('/').at(-1);
     const doc = documents.get(id);
@@ -179,7 +198,24 @@ test('test and production use separate Firestore documents and the admin viewer 
   const phone = '0900000001';
   assert.equal((await request(stage, 'register', { realName: '測試姓名', phone, name: '測試玩家' }, player)).status, 200);
   const { id } = await (await request(stage, 'start', { phone }, player)).json();
+  assert.equal(recentDocuments.size, 0);
+  rejectNextCommit = true;
   assert.equal((await request(stage, 'settle', { id, score: 90 }, player)).status, 200);
+  assert.equal((await request(stage, 'settle', { id, score: 90 }, player)).status, 200);
+  assert.deepEqual(calls.filter(([method]) => method === 'COMMIT'), [['COMMIT', 'control'], ['COMMIT', 'control']]);
+  assert.deepEqual([...recentDocuments.keys()], ['control']);
+  const [{ sealedName, at, ...recentRow }] = recentDocuments.get('control');
+  assert.deepEqual(recentRow, { name: '測試玩家', completed: 1 });
+  assert.ok(Number.isSafeInteger(at));
+  assert.match(sealedName, /^v1\./);
+  assert.ok(!JSON.stringify(recentDocuments.get('control')).includes('測試姓名'));
+  const beforeNames = calls.length;
+  const otherPrivateValue = JSON.parse(documents.get('control').fields.game.stringValue).players[0][1].awardName;
+  const namesRequest = { sealedNames: [sealedName, otherPrivateValue] };
+  assert.equal((await request(stage, 'admin/recent-names', namesRequest, player)).status, 403);
+  assert.deepEqual(await (await request(stage, 'admin/recent-names', namesRequest)).json(), { names: ['測試姓名', null] });
+  assert.deepEqual(await (await request(production, 'admin/recent-names', namesRequest)).json(), { names: [null, null] });
+  assert.equal(calls.length, beforeNames);
   await postAdmin(stage, 'close', session);
   assert.deepEqual(await (await request(stage, 'admin/data')).json(), {
     environment: 'test', totalPlays: 1, players: [{ playerId:createHmac('sha256', shared.ACTIVITY_SECRET).update('player:' + phone).digest('hex'), name: '測試玩家', phone, playCount:1, realName:'測試姓名', note:'', revision:0, rank: 1, score: 90 }],

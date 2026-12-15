@@ -16,8 +16,10 @@ async function login(env) {
 }
 
 export function firestore(env) {
-  const url = 'https://firestore.googleapis.com/v1/projects/' + env.FIREBASE_PROJECT_ID +
-    '/databases/(default)/documents/activity/' + activityDocument(env.ACTIVITY_ENVIRONMENT);
+  const database = 'projects/' + env.FIREBASE_PROJECT_ID + '/databases/(default)';
+  const baseUrl = 'https://firestore.googleapis.com/v1/' + database + '/documents';
+  const id = activityDocument(env.ACTIVITY_ENVIRONMENT);
+  const url = baseUrl + '/activity/' + id;
   async function headers() { return { Authorization: 'Bearer ' + await login(env), 'Content-Type': 'application/json' }; }
   return {
     async read(includeGame = false) {
@@ -30,16 +32,30 @@ export function firestore(env) {
       const game = includeGame && doc.fields.game ? JSON.parse(doc.fields.game.stringValue) : undefined;
       return { state, game, version: doc.updateTime };
     },
-    async save(state, version, game) {
-      const condition = new URLSearchParams(version
-        ? { 'currentDocument.updateTime': version } : { 'currentDocument.exists': 'false' });
+    async save(state, version, game, recent) {
+      const currentDocument = version ? { updateTime: version } : { exists: false };
       const fields = { control: { stringValue: JSON.stringify(state) } };
       if (game) fields.game = { stringValue: JSON.stringify(game) };
-      for (const field of Object.keys(fields)) condition.append('updateMask.fieldPaths', field);
-      const response = await fetch(url + '?' + condition, {
-        method: 'PATCH', headers: await headers(),
-        body: JSON.stringify({ fields }),
-      });
+      const updateMask = { fieldPaths: Object.keys(fields) };
+      let response;
+      if (recent) {
+        // Publish the same version of the completion to both documents, or neither.
+        response = await fetch(baseUrl + ':commit', {
+          method: 'POST', headers: await headers(),
+          body: JSON.stringify({ writes: [
+            { update: { name: database + '/documents/activity/' + id, fields }, updateMask, currentDocument },
+            { update: { name: database + '/documents/recentPlay/' + id,
+              fields: { rows: { stringValue: JSON.stringify(recent) } } } },
+          ] }),
+        });
+      } else {
+        const condition = new URLSearchParams(version
+          ? { 'currentDocument.updateTime': version } : { 'currentDocument.exists': 'false' });
+        for (const field of updateMask.fieldPaths) condition.append('updateMask.fieldPaths', field);
+        response = await fetch(url + '?' + condition, {
+          method: 'PATCH', headers: await headers(), body: JSON.stringify({ fields }),
+        });
+      }
       if (response.ok) return true;
       const error = await response.json();
       if (['ALREADY_EXISTS','FAILED_PRECONDITION','ABORTED','NOT_FOUND'].includes(error.error?.status)) return false;

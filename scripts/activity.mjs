@@ -1,18 +1,24 @@
 import { createHash, createHmac, randomBytes, randomInt, randomUUID, timingSafeEqual } from 'node:crypto';
 import { addPlayerScore, rankPlayers, unrankedSettlement } from '../src/ranking/leaderboard.js';
 import { isProfileId, playerDirectory } from './player-directory.mjs';
+import { playerNameKey } from '../src/shared/player-name.js';
+import { cleanAwardName } from '../src/shared/award-name.js';
 const activeMs = 90_000;
 const recoveryMs = 30 * 60_000;
+export const recentLimit = 5;
+export const recentNameScope = 'recent-play:name:v1';
 
 // 本機服務持有活動狀態，Worker 則從 Firestore 快照重建。
 export function createActivity(now = Date.now, control = {}, hashPassword = (value) => createHash('sha256').update(value).digest(),
-  { game = {}, playerKey = value => value, environment = 'test', contactStorage } = {}) {
+  { game = {}, playerKey = value => value, environment = 'test', contactStorage, onRecent } = {}) {
   const players = new Map(game.players);
   const runs = new Map(game.runs);
   let session = control.session ?? null;
   let recoverySession = control.recoverySession ?? null;
   let closing = control.closing ?? false;
   let plays = game.plays ?? 0;
+  let recent = game.recent;
+  let recentChanged = false;
   // 舊版只有總次數，須在回執過期前還原可核對的個人次數。
   if (game.playCountsVersion !== 1 && plays > 0) {
     const counted = [...runs.values()].filter(r => players.has(r.phone) && (r.launched || r.result?.score > 0));
@@ -29,6 +35,32 @@ export function createActivity(now = Date.now, control = {}, hashPassword = (val
   let passwordHash = control.passwordHash ? Buffer.from(control.passwordHash, 'hex') : null;
   let passwordVersion = control.passwordVersion ?? 0;
   let binding = control.binding ?? null;
+
+  function recentView() {
+    return (recent?.rows ?? []).map(({ sealedName, ...row }) => ({ ...row,
+      realName: sealedName && (contactStorage ? contactStorage.open(sealedName, recentNameScope) : sealedName) || '' }));
+  }
+
+  function recordCompletion(player, data, activitySession) {
+    const { name } = player;
+    const rows = recent?.rows ?? [];
+    const previous = rows[0];
+    const sameTurn = previous && recent.session === activitySession && recent.bindingId === binding.id &&
+      playerNameKey(previous.name) === playerNameKey(name);
+    const realName = player.pending ? cleanAwardName(data.realName) : directory.realName(player);
+    const storedName = sameTurn ? previous.sealedName : null;
+    const lastName = storedName && (contactStorage ? contactStorage.open(storedName, recentNameScope) : storedName);
+    const sealedName = realName && realName !== lastName
+      ? contactStorage ? contactStorage.seal(realName, recentNameScope) : realName
+      : storedName;
+    const confirmedAt = now();
+    const at = Number.isSafeInteger(data.ended) && data.ended > 0 && data.ended <= confirmedAt ? data.ended : confirmedAt;
+    const row = { name, completed: sameTurn ? previous.completed + 1 : 1, at, ...(sealedName && { sealedName }) };
+    recent = { session: activitySession, bindingId: binding.id,
+      rows: [row, ...(sameTurn ? rows.slice(1) : rows)].slice(0, recentLimit) };
+    recentChanged = true;
+    onRecent?.(recentView());
+  }
 
   function close(allowRecovery = false) {
     recoverySession = allowRecovery ? session : null;
@@ -165,6 +197,8 @@ export function createActivity(now = Date.now, control = {}, hashPassword = (val
           gameChanged = true;
           queued.result = { score: 0 };
           delete queued.profileId;
+          const [code, player] = directory.register(data, { offline: true, preview: true });
+          if (code === 200 && player.name) recordCompletion(player, data, expectedSession);
           activeCount();
         } else {
           const [code, player] = directory.register(data, { offline: true, score: data.score });
@@ -182,6 +216,7 @@ export function createActivity(now = Date.now, control = {}, hashPassword = (val
         queued = { deviceQueue: true, expires: 0, ...(player.pending ? { result: { score: 0 } } : { phone: player.phone }) };
         runs.set(data.id, queued);
         gameChanged = true;
+        if (player.pending) recordCompletion(player, data, expectedSession);
       }
       path = '/api/settle';
     }
@@ -225,6 +260,7 @@ export function createActivity(now = Date.now, control = {}, hashPassword = (val
       const current = { ...rows[currentIndex], position: currentIndex + 1 };
       run.result = { previous, current, score: data.score };
       run.recoverUntil = now() + recoveryMs;
+      recordCompletion(player, data, expectedSession);
       activeCount();
       return [200, { ...run.result, rankings: rows, ...(run.deviceQueue ? { totalPlays: plays } : {}), activityClosed: !session }];
     } else return [404, { error: '找不到此功能' }];
@@ -234,9 +270,10 @@ export function createActivity(now = Date.now, control = {}, hashPassword = (val
     return { session, recoverySession, closing, passwordHash: passwordHash?.toString('hex') ?? null, passwordVersion, binding };
   }
   function snapshotGame() {
-    return { playCountsVersion: 1, plays, players: [...players], runs: [...runs] };
+    return { playCountsVersion: 1, plays, players: [...players], runs: [...runs], ...(recent && { recent }) };
   }
-  return { handle, snapshotControl, snapshotGame, hasGameChanges: () => gameChanged };
+  return { handle, snapshotControl, snapshotGame, hasGameChanges: () => gameChanged, recentView,
+    changedRecent: () => recentChanged ? recent.rows : undefined };
 }
 
 // 簽章讓伺服器能辨識自己核發的瀏覽器憑證，不必保存每個訪客的狀態。
@@ -258,7 +295,8 @@ function browserDevice(request, response, issue) {
 }
 
 export function isAdminPath(path) {
-  return path === '/api/admin' || path === '/api/admin/data' || path === '/api/admin/player' || path === '/api/admin/check-phone';
+  return path === '/api/admin' || path === '/api/admin/data' || path === '/api/admin/player' ||
+    path === '/api/admin/check-phone' || path === '/api/admin/recent-names';
 }
 
 export async function serveApi(request, response, activity, path) {

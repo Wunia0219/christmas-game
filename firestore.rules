@@ -1,16 +1,26 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+    function isWorker(activityId) {
+      return request.auth != null &&
+        ((activityId == 'control' && request.auth.uid == 'BtpiUeHH19b33YbhJY9WNMbsWiJ3') ||
+         (activityId == 'production' && request.auth.uid == 'pyk7liKxqyZuTMGdAGIf9zGCzDM2'));
+    }
+    function isStaff() {
+      return request.auth != null && request.auth.token.email_verified == true &&
+        request.auth.token.firebase.sign_in_provider == 'google.com' &&
+        request.auth.token.email in ['giraffe.dongshi.hyper@gmail.com', 'nini900219@gmail.com'];
+    }
     match /activity/{activityId} {
-      function isWorker() {
-        return request.auth != null &&
-          ((activityId == 'control' && request.auth.uid == 'BtpiUeHH19b33YbhJY9WNMbsWiJ3') ||
-           (activityId == 'production' && request.auth.uid == 'pyk7liKxqyZuTMGdAGIf9zGCzDM2'));
-      }
-      allow get: if isWorker();
-      allow create, update: if isWorker() && request.resource.data.keys().hasOnly(['control', 'game'])
+      allow get: if isWorker(activityId);
+      allow create, update: if isWorker(activityId) && request.resource.data.keys().hasOnly(['control', 'game'])
         && request.resource.data.control is string && request.resource.data.control.size() < 4096
         && request.resource.data.get('game', '') is string;
+    }
+    match /recentPlay/{activityId} {
+      allow get: if activityId in ['control', 'production'] && isStaff();
+      allow create, update: if isWorker(activityId) && request.resource.data.keys().hasOnly(['rows'])
+        && request.resource.data.rows is string && request.resource.data.rows.size() < 16384;
     }
   }
 }

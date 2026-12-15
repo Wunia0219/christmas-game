@@ -31,6 +31,13 @@ const $ = id => document.querySelector('#' + id);
 const editor = $('player-editor');
 const editorDialog = $('editor-home');
 const overview = document.querySelector('.admin-overview');
+const recentPanel = $('recent-play');
+const recentStatus = $('recent-status');
+const recentRows = $('recent-rows');
+const recentTable = $('recent-table-region');
+const recentRetry = $('recent-retry');
+const recentTime = new Intl.DateTimeFormat('zh-TW', { timeZone: 'Asia/Taipei', month: 'numeric', day: 'numeric',
+  hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' });
 const compact = globalThis.matchMedia?.('(max-height: 36rem), (max-width: 42rem)');
 if (compact) {
   const adapt = () => { overview.open = !compact.matches; };
@@ -72,6 +79,59 @@ let pages = [];
 let page = 0;
 const cloudAdmin = location.protocol === 'https:';
 const cloudLogin = cloudAdmin ? await import('/admin-login.js').catch(() => null) : null;
+let recentConnection;
+
+function stopRecent() {
+  recentConnection?.abort();
+  recentConnection = undefined;
+}
+
+function syncRecent() {
+  if (!state || !recentPanel.open) { stopRecent(); return; }
+  if (recentConnection) return;
+  recentConnection = new AbortController();
+  const { signal } = recentConnection;
+  recentRows.replaceChildren();
+  recentTable.hidden = recentRetry.hidden = true;
+  recentStatus.textContent = '正在連線…';
+  const update = (rows, cached = false) => {
+    if (signal.aborted) return;
+    recentStatus.textContent = cached ? '正在同步最新紀錄…' : rows.length ? '' : '目前還沒有完成的遊玩紀錄。';
+    recentRows.replaceChildren(...rows.map(({ realName, name, completed, at }) => {
+      const row = document.createElement('tr');
+      row.insertCell().textContent = realName || '—';
+      row.insertCell().textContent = name;
+      const time = document.createElement('time');
+      time.dateTime = new Date(at).toISOString();
+      time.textContent = recentTime.format(at);
+      row.insertCell().append(time);
+      row.insertCell().textContent = number.format(completed) + ' 局';
+      return row;
+    }));
+    recentTable.hidden = !rows.length;
+  };
+  const fail = () => {
+    if (signal.aborted) return;
+    stopRecent();
+    recentRows.replaceChildren();
+    recentTable.hidden = true;
+    recentStatus.textContent = '無法接收最近遊玩紀錄。';
+    recentRetry.hidden = false;
+  };
+  if (cloudLogin) {
+    void cloudLogin.watchRecent(state.environment, update, fail, signal).catch(fail);
+  } else {
+    const events = new EventSource('/api/admin/recent');
+    events.onmessage = event => update(JSON.parse(event.data));
+    events.onerror = () => { if (!signal.aborted) recentStatus.textContent = '正在重新連線…'; };
+    signal.addEventListener('abort', () => events.close(), { once: true });
+  }
+}
+
+recentPanel.ontoggle = recentRetry.onclick = syncRecent;
+globalThis.addEventListener?.('pagehide', stopRecent);
+globalThis.addEventListener?.('pageshow', event => { if (event.persisted) syncRecent(); });
+
 async function adminHeaders() {
   return cloudLogin ? { Authorization: 'Bearer ' + await cloudLogin.token() } : {};
 }
@@ -84,6 +144,8 @@ function display(next) {
   }
   state = next;
   $('login-gate').hidden = true;
+  recentPanel.hidden = false;
+  syncRecent();
   document.querySelector('.admin-data').hidden = false;
   document.querySelector('.admin-overview').hidden = next.role === 'staff';
   const hasPassword = Boolean(next.passwordVersion);
@@ -107,6 +169,10 @@ function display(next) {
 function showUnavailable(message, retry = false) {
   state = undefined;
   document.querySelector('.admin-overview').hidden = true;
+  stopRecent();
+  if (recentPanel.open) recentRows.replaceChildren();
+  recentPanel.open = false;
+  recentPanel.hidden = true;
   document.querySelector('.admin-data').hidden = true;
   $('login-gate').hidden = false;
   $('retry-login').hidden = !retry;

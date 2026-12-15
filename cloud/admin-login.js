@@ -1,5 +1,6 @@
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/12.7.0/firebase-app.js';
 import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/12.7.0/firebase-auth.js';
+import { activityDocument } from './src/activity/environment.js';
 
 const auth = getAuth(initializeApp({
   projectId: 'ds-xmas', authDomain: 'ds-xmas.firebaseapp.com',
@@ -52,4 +53,38 @@ export const signedIn = () => Boolean(auth.currentUser);
 export async function token() {
   if (!auth.currentUser) throw Error('請先登入');
   return auth.currentUser.getIdToken();
+}
+
+export async function watchRecent(environment, update, fail, signal) {
+  const { getFirestore, doc, onSnapshot } = await import('https://www.gstatic.com/firebasejs/12.7.0/firebase-firestore.js');
+  if (signal.aborted) return;
+  const summary = doc(getFirestore(auth.app), 'recentPlay', activityDocument(environment));
+  const realNames = new Map();
+  async function resolveNames(rows) {
+    const sealedNames = [...new Set(rows.map(row => row.sealedName).filter(name => name && !realNames.has(name)))];
+    if (sealedNames.length) {
+      const response = await fetch('/api/admin/recent-names', { method: 'POST',
+        headers: { Authorization: 'Bearer ' + await token(), 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sealedNames }), signal: AbortSignal.any([signal, AbortSignal.timeout(8000)]) });
+      if (!response.ok) throw Error('無法讀取真實姓名');
+      const { names } = await response.json();
+      sealedNames.forEach((name, index) => realNames.set(name, names[index]));
+    }
+    return rows.map(({ sealedName, ...row }) => ({ ...row, realName: realNames.get(sealedName) }));
+  }
+  let previous, namesReady, sequence = 0;
+  const unsubscribe = onSnapshot(summary, { includeMetadataChanges: true }, snapshot => {
+    const payload = snapshot.get('rows') ?? '[]';
+    if (payload !== previous) {
+      previous = payload;
+      namesReady = resolveNames(JSON.parse(payload));
+    }
+    const version = ++sequence;
+    void namesReady.then(rows => {
+      if (version === sequence && !signal.aborted) update(rows, snapshot.metadata.fromCache);
+    }, error => {
+      if (version === sequence && !signal.aborted) fail(error);
+    });
+  }, fail);
+  signal.addEventListener('abort', unsubscribe, { once: true });
 }

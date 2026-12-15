@@ -25,9 +25,10 @@ export function playerDirectory(players, playerKey, codec, changed) {
       changed();
     }
   }
+  const realName = p => open(p.awardName, 'award:' + p.phone);
   function details(p) {
     return { phone: open(p.adminPhone,p.phone) || (!codec && isPlayerPhone(p.loginKey ?? p.phone) ? p.loginKey ?? p.phone : null),
-      realName: open(p.awardName,'award:'+p.phone), note: open(p.staffNote,'note:'+p.phone), revision: p.contactRevision || 0 };
+      realName: realName(p), note: open(p.staffNote,'note:'+p.phone), revision: p.contactRevision || 0 };
   }
   // Return only the match flag. Private contact details never leave the directory.
   function check({ field, value }, except) {
@@ -106,5 +107,5 @@ export function playerDirectory(players, playerKey, codec, changed) {
     remember(p,data.phone);
     players.set(id,p); changed(); return [200,p];
   }
-  return {register,details,edit,check};
+  return {register,details,realName,edit,check};
 }

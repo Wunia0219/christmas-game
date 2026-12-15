@@ -19,7 +19,7 @@
 .activity-card dialog::backdrop { background: #081421b8; }
 .activity-admin > .activity-card {
   display: grid;
-  grid-template: "heading" auto "overview" auto "data" minmax(0, 1fr) / minmax(0, 1fr);
+  grid-template: "heading" auto "overview" auto "recent" auto "data" minmax(0, 1fr) / minmax(0, 1fr);
   gap: clamp(8px, 1.5dvh, 18px);
   width: min(100%, 76rem);
   height: min(100%, 52rem);
@@ -56,6 +56,21 @@
 #open-hint, .admin-panel #error:not(:empty) { margin-top: 4px; }
 .admin-panel #error:empty, #data-status:empty { display: none; }
 .admin-panel #error { color: #ffc5b6; }
+#recent-play { grid-area: recent; padding-block: 0; }
+#recent-play summary { min-height: 44px; padding-block: 10px; font-weight: 700; cursor: pointer; }
+#recent-play summary:focus-visible { outline: 2px solid #f4d89d; outline-offset: 2px; }
+#recent-play[open] { padding-block-end: 8px; }
+#recent-status { color: #e4d3b2; font-size: .875rem; }
+#recent-status:empty { display: none; }
+#recent-retry { margin-block-start: 6px; }
+#recent-table-region { max-height: min(13rem, 32dvh); overflow: auto; }
+#recent-table-region table { width: 100%; border-collapse: collapse; }
+#recent-table-region :is(th, td) { padding: 6px clamp(3px, 1vw, 12px); text-align: start; overflow-wrap: anywhere; }
+#recent-table-region th { position: sticky; top: 0; background: #162738; color: #e4d3b2; font-size: .875rem; }
+#recent-table-region td { border-block-start: 1px solid #695e50; }
+#recent-table-region :is(th, td):last-child { text-align: end; }
+#recent-rows tr:first-child td:last-child { color: #f4d89d; font-weight: 700; }
+#recent-rows time { color: #e4d3b2; font-size: .875rem; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .admin-data {
   grid-area: data;
   display: grid;
@@ -177,7 +192,7 @@
 }
 #login-gate { grid-area: login; }
 #auth-error:empty { display: none; }
-.activity-card:has(.admin-overview[hidden]):has(.admin-data:not([hidden])) { grid-template-rows: auto minmax(0, 1fr); grid-template-areas: "heading" "data"; }
+.activity-card:has(.admin-overview[hidden]):has(.admin-data:not([hidden])) { grid-template-rows: auto auto minmax(0, 1fr); grid-template-areas: "heading" "recent" "data"; }
 .admin-phone-field { display: flex; align-items: center; background: #0f1d2c; color: #fff0d2; border: 1px solid #748493; border-radius: 5px; padding-inline: 9px; font: 1.1rem var(--mono); }
 .admin-phone-field:focus-within { outline: 2px solid #f4d89d; }
 #player-editor .admin-phone-field input { min-width: 0; padding-inline: 0; background: transparent; color: inherit; border: 0; outline: 0; font: inherit; }
@@ -206,4 +221,28 @@
   .admin-heading h1 { font-size: 1.15rem; }
   .admin-panel button, #admin-auth button { min-height: 32px; }
   .admin-panel { padding: 5px; }
+}
+
+@media (max-width: 42rem), (max-width: 60rem) and (max-height: 36rem) {
+  .activity-admin > .activity-card:has(.admin-data:not([hidden])) { align-content: start; }
+  .admin-controls { max-height: none; overflow: visible; }
+  .admin-overview summary { min-height: 44px; padding-block: 10px; }
+  #recent-table-region { max-height: none; overflow: visible; }
+  #recent-table-region table { table-layout: fixed; }
+  #recent-table-region :is(th, td) { padding-inline: 4px; vertical-align: top; }
+  #recent-table-region th { position: static; }
+  #recent-table-region th:nth-child(1) { width: 23%; }
+  #recent-table-region th:nth-child(2) { width: 24%; }
+  #recent-table-region th:nth-child(3) { width: 30%; }
+  #recent-table-region td:last-child { white-space: nowrap; }
+  #recent-rows time { white-space: normal; }
+  .admin-data:has(#data-table[hidden]) { align-self: start; }
+  #data-table-region:has(.admin-data-table:not([hidden])) { min-block-size: min(14rem, 48dvh); }
+  .admin-panel button, #admin-auth button { min-height: 44px; }
+}
+
+@media (max-width: 27rem) {
+  #recent-table-region :is(th, td) { font-size: .875rem; }
+  #recent-rows time { font-size: .8125rem; }
+  #data-search { width: 100%; grid-template-columns: auto minmax(0, 1fr); margin-inline-start: 0; }
 }
