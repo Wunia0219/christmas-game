@@ -47,8 +47,8 @@ test('a lost acknowledgement, another tab and a restarted service credit each of
 });
 test('online starts survive extended outage, abandoned IDs cannot be credited, and old binding is rejected', () => {
   const f = fixture(), record = f.make('麋鹿','0900000007',240);
-  f.call('register',{...record,realName:'測試姓名'});
-  const start = () => f.call('start',{phone:record.phone,bindingId:f.bindingId})[1].id;
+  f.call('register', { loginName: record.name, realName: '測試姓名' });
+  const start = () => f.call('start', { loginName: record.name, bindingId: f.bindingId })[1].id;
   const abandoned = start(), id = start();
   f.call('leave',{id:abandoned});
   f.advance(2*3600000);
@@ -60,11 +60,11 @@ test('online starts survive extended outage, abandoned IDs cannot be credited, a
   assert.equal(f.call('board')[1].totalPlays,1);
 });
 test('an offline batch may recover after scheduled finish and cannot enter a different or forced-closed session', () => {
-  const f = fixture(), a = f.make('雪球','0900000044',60), b = f.make('雪球','0900000045',90);
+  const f = fixture(), a = f.make('雪球','0900000044',60), b = f.make('雪人','0900000045',90);
   f.admin('finish');
   assert.equal(f.post(a)[1].current.label,'雪球');
-  assert.equal(f.post(b)[1].current.label,'雪球2');
-  assert.equal(f.post(f.make('別名',a.phone,60))[1].current.score,120);
+  assert.equal(f.post(b)[1].current.label,'雪人');
+  assert.equal(f.post(f.make(a.name,a.phone,60))[1].current.score,120);
   f.admin('open'); assert.equal(f.post(a)[0],403);
   const g = fixture(), c = g.make('冬雪','0900000046',60);
   g.admin('force'); assert.equal(g.post(c)[0],403);

@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fieldCheck } from '../src/shared/field-feedback.js';
-import { bindAdminPhone } from '../src/shared/admin-phone-input.js';
 
 test('typing, leaving the field and submitting share a check and ignore outdated replies', async () => {
   const requests = [], messages = [];
@@ -32,18 +31,4 @@ test('typing, leaving the field and submitting share a check and ignore outdated
   assert.equal(messages.includes('過期'),false);
   check.reset();
   assert.equal(messages.at(-1),'');
-});
-
-test('admin phone paste and incomplete input show inline feedback without native validation bubbles', () => {
-  const messages=[];
-  const input={value:'',setCustomValidity(){},setSelectionRange(){},focus(){}};
-  bindAdminPhone(input,{changed:()=>messages.push('changed'), invalid:m=>messages.push(m)});
-  input.onpaste({preventDefault(){},clipboardData:{getData:()=>'無效'}});
-  assert.deepEqual(messages,['請貼上手機號碼。']);
-  let prevented=false;
-  input.oninvalid({preventDefault(){prevented=true;}});
-  assert.equal(prevented,true);
-  input.onpaste({preventDefault(){},clipboardData:{getData:()=>'0900-000-001'}});
-  assert.equal(messages.at(-1),'changed');
-  assert.equal(input.value,'00-000-001');
 });

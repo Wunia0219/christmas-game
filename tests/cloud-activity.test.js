@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { activityResponse } from '../cloud/worker.mjs';
-import { createHmac, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { firestore } from '../cloud/firestore.mjs';
 import { netlifyRedirects, productionWorkerOrigin } from '../scripts/activity-environment.mjs';
 
@@ -65,16 +65,19 @@ test('cloud gate persists one binding across competing requests and enforces clo
   assert.equal((await request('unlock', { password: binding.password }, other)).status, 200);
   const call = async (route, body) => (await request(route, body, other)).json();
   const phone = '0900000001';
+  const loginName = '聖誕玩家';
   assert.deepEqual(await call('rankings'), []);
   const beforeDraft = version;
   assert.deepEqual(await call('register', { defer: true, profileVersion: 2, profileId: 'guest-' + randomUUID(),
     loginName: '暫存玩家', realName: '測試姓名' }), { name: '暫存玩家', pending: true });
   assert.equal(version, beforeDraft);
-  assert.deepEqual(await call('register', { phone }), { needsName: true });
-  assert.equal((await request('start', { phone }, other)).status, 409);
-  assert.equal((await request('register', { realName: '測試姓名', phone, name: '   ' }, other)).status, 400);
-  assert.equal((await call('register', { realName: '測試姓名', phone, name: '  聖誕玩家  ' })).name, '聖誕玩家');
-  const firstRun = await call('start', { phone });
+  assert.equal((await request('register', { phone }, other)).status, 400);
+  assert.equal((await request('start', { phone }, other)).status, 400);
+  assert.deepEqual(await call('register', { loginName }), { needsRealName: true });
+  assert.equal((await request('start', { loginName }, other)).status, 409);
+  assert.equal((await request('register', { realName: '測試姓名', loginName: '   ' }, other)).status, 400);
+  assert.equal((await call('register', { realName: '測試姓名', loginName: '  聖誕玩家  ' })).name, loginName);
+  const firstRun = await call('start', { loginName });
   assert.equal(firstRun.totalPlays, 0);
   await call('launch', { id: firstRun.id });
   const settle = (id, score) => call('settle', { id, score });
@@ -83,42 +86,33 @@ test('cloud gate persists one binding across competing requests and enforces clo
   const creditedVersion = version;
   assert.equal((await settle(firstRun.id, 150)).current.score, 150);
   assert.equal(version, creditedVersion);
-  const returning = await call('register', { phone });
+  const returning = await call('register', { loginName });
   assert.equal(returning.name, '聖誕玩家');
   assert.equal(returning.rankings[0].score, 150);
   assert.deepEqual(Object.keys(returning.rankings[0]).sort(), ['current', 'label', 'rank', 'score']);
-  // Simulate a real pre-upgrade record: the only stored phone identifier is a keyed hash.
-  delete game.players[0][1].adminPhone;
   const adminData = async () => (await request('admin/data', null, '', true)).json();
   const beforeView = version;
-  assert.equal((await adminData()).players[0].phone, null);
-  assert.equal(version, beforeView);
-  await call('register', { phone });
-  assert.deepEqual((await adminData()).players[0], { playerId:game.players[0][0], name:'聖誕玩家', phone, playCount:1, realName:'測試姓名', note:'', revision:0, rank:1, score:150 });
+  assert.deepEqual((await adminData()).players[0], { playerId:game.players[0][0], name:'聖誕玩家', playCount:1, realName:'測試姓名', note:'', revision:0, rank:1, score:150 });
   assert.equal((await adminData()).totalPlays, 1);
-  assert.equal(version, beforeView + 1);
-  await call('register', { phone });
-  assert.equal(version, beforeView + 1);
-  assert.equal((await call('register', { realName: '測試姓名', phone, name: '不同名稱' })).name, returning.name);
-  const secondRun = await call('start', { phone });
+  await call('register', { loginName });
+  assert.equal(version, beforeView);
+  const secondRun = await call('start', { loginName });
   assert.equal((await settle(secondRun.id, 210)).current.score, 360);
   assert.ok(!JSON.stringify(game).includes(phone));
   const closed = await manage('close');
   assert.equal((await request('rankings', null, other)).status, 403);
   session = closed.session;
   session = (await manage('open')).session;
-  assert.equal((await call('register', { phone })).rankings[0].score, 360);
+  assert.equal((await call('register', { loginName })).rankings[0].score, 360);
   const contenders = [
-    { phone: '0900000002', name: 'Mia★' },
-    { phone: '0900000003', name: 'ＭＩＡ★' },
+    { loginName: 'Mia★' },
+    { loginName: 'ＭＩＡ★' },
   ];
   const registrations = await Promise.all(contenders.map(player => request('register', { ...player, realName: '測試姓名' }, other)));
   assert.deepEqual(registrations.map(response => response.status).sort(), [200, 409]);
-  const loser = contenders[registrations.findIndex(response => response.status === 409)];
-  assert.deepEqual(await call('register', { phone: loser.phone }), { needsName: true });
-  assert.equal((await call('register', { realName: '測試姓名', phone: loser.phone, name: 'Mina★' })).name, 'Mina★');
+  assert.equal((await call('register', { realName: '測試姓名', loginName: 'Mina★' })).name, 'Mina★');
 
-  const finalRun = await call('start', { phone });
+  const finalRun = await call('start', { loginName });
   await manage('finish');
   assert.equal((await settle(finalRun.id, 90)).activityClosed, true);
   assert.equal((await request('settle', { id: finalRun.id, score: 90 }, winner)).status, 403);
@@ -134,7 +128,7 @@ test('cloud gate persists one binding across competing requests and enforces clo
   assert.equal(game.plays, baseline+1);
   assert.equal(game.players.find(([,p]) => p.name === offline.name)[1].score, 120);
   assert.ok(!JSON.stringify(game).includes(offline.phone));
-  assert.equal((await adminData()).players.find(p => p.name === offline.name).phone, offline.phone);
+  assert.equal(Object.hasOwn((await adminData()).players.find(p => p.name === offline.name), 'phone'), false);
   assert.equal((await request('settle-device',offline,winner)).status,403);
 });
 
@@ -195,9 +189,9 @@ test('test and production use separate Firestore documents and the admin viewer 
   const cookie = status.headers.get('Set-Cookie').split(';')[0];
   const player = { admin: false, cookie, session };
   assert.equal((await request(stage, 'unlock', { password }, player)).status, 200);
-  const phone = '0900000001';
-  assert.equal((await request(stage, 'register', { realName: '測試姓名', phone, name: '測試玩家' }, player)).status, 200);
-  const { id } = await (await request(stage, 'start', { phone }, player)).json();
+  const loginName = '測試玩家';
+  assert.equal((await request(stage, 'register', { realName: '測試姓名', loginName }, player)).status, 200);
+  const { id } = await (await request(stage, 'start', { loginName }, player)).json();
   assert.equal(recentDocuments.size, 0);
   rejectNextCommit = true;
   assert.equal((await request(stage, 'settle', { id, score: 90 }, player)).status, 200);
@@ -210,7 +204,7 @@ test('test and production use separate Firestore documents and the admin viewer 
   assert.match(sealedName, /^v1\./);
   assert.ok(!JSON.stringify(recentDocuments.get('control')).includes('測試姓名'));
   const beforeNames = calls.length;
-  const otherPrivateValue = JSON.parse(documents.get('control').fields.game.stringValue).players[0][1].awardName;
+  const [[playerId, { awardName: otherPrivateValue }]] = JSON.parse(documents.get('control').fields.game.stringValue).players;
   const namesRequest = { sealedNames: [sealedName, otherPrivateValue] };
   assert.equal((await request(stage, 'admin/recent-names', namesRequest, player)).status, 403);
   assert.deepEqual(await (await request(stage, 'admin/recent-names', namesRequest)).json(), { names: ['測試姓名', null] });
@@ -218,7 +212,7 @@ test('test and production use separate Firestore documents and the admin viewer 
   assert.equal(calls.length, beforeNames);
   await postAdmin(stage, 'close', session);
   assert.deepEqual(await (await request(stage, 'admin/data')).json(), {
-    environment: 'test', totalPlays: 1, players: [{ playerId:createHmac('sha256', shared.ACTIVITY_SECRET).update('player:' + phone).digest('hex'), name: '測試玩家', phone, playCount:1, realName:'測試姓名', note:'', revision:0, rank: 1, score: 90 }],
+    environment: 'test', totalPlays: 1, players: [{ playerId, name: '測試玩家', playCount:1, realName:'測試姓名', note:'', revision:0, rank: 1, score: 90 }],
   });
   assert.equal((await request(stage, 'admin/data', null, player)).status, 403);
   assert.equal((await request(stage, 'admin/data', {}, {})).status, 405);

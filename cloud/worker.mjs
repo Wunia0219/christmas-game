@@ -37,8 +37,9 @@ export async function activityResponse(request, env, store = firestore(env), ver
   if (adminPath && (!role || (role === 'staff' && path === '/api/admin' && method !== 'GET'))) return reply(403, { error: '限活動管理員登入。' });
   // Staff only need their role and the environment; never issue device credentials.
   if (role === 'staff' && path === '/api/admin') return reply(200, { role, environment: env.ACTIVITY_ENVIRONMENT });
+  if (path === '/api/admin/check-phone') return reply(404, { error: '找不到此功能' });
+  const ownerStatus = role === 'owner' && path === '/api/admin' && method === 'GET';
   const editingPlayer = path === '/api/admin/player';
-  const checkingContact = path === '/api/admin/check-phone';
   const readingDatabase = path === '/api/admin/data';
   const resolvingRecentNames = path === '/api/admin/recent-names';
   if ((readingDatabase && method !== 'GET') || (resolvingRecentNames && method !== 'POST'))
@@ -57,6 +58,7 @@ export async function activityResponse(request, env, store = firestore(env), ver
     } catch { return reply(400, { error: '無效的請求' }); }
   }
   if (!env.ACTIVITY_SECRET) throw Error('Missing activity secret');
+  const purgingPhoneData = role === 'owner' && path === '/api/admin' && data.action === 'purge-legacy-phones';
   const contactStorage = adminPhoneStorage(env.ACTIVITY_SECRET, env.ACTIVITY_ENVIRONMENT);
   if (resolvingRecentNames) {
     if (!Array.isArray(data.sealedNames) || data.sealedNames.length > recentLimit ||
@@ -79,21 +81,21 @@ export async function activityResponse(request, env, store = firestore(env), ver
       (['/api/settle', '/api/settle-device'].includes(path) && method === 'POST' && state.recoverySession && state.recoverySession === expected));
   const scope = JSON.stringify([env.FIREBASE_PROJECT_ID, env.ACTIVITY_ENVIRONMENT]);
   for (let attempt = 0; attempt < 5; attempt++) {
-    const fullRead = checkingContact || editingPlayer || readingDatabase || (adminPath && data.session != null) ||
+    const fullRead = ownerStatus || purgingPhoneData || editingPlayer || readingDatabase || (adminPath && data.session != null) ||
       Boolean(isPlayerData && device && lastBoundDevice.get(scope) === device);
     let { state, version, game } = await store.read(fullRead);
     if (isPlayerData && !playerAuthorized(state)) {
       if (lastBoundDevice.get(scope) === device) lastBoundDevice.delete(scope);
       return reply(403, { error: '請使用現場的遊戲電腦。' });
     }
-    const includeGame = editingPlayer || !readingDatabase && Boolean((state.session || state.recoverySession) && (isPlayerData || adminPath || state.closing));
+    const includeGame = ownerStatus || purgingPhoneData || editingPlayer || !readingDatabase &&
+      Boolean((state.session || state.recoverySession) && (isPlayerData || adminPath || state.closing));
     if (includeGame && !fullRead) ({ state, version, game } = await store.read(true));
     if (device && state.binding?.device === device) lastBoundDevice.set(scope, device);
     const activity = createActivity(Date.now, state, value => mac('password', value), {
-      game, environment: env.ACTIVITY_ENVIRONMENT, playerKey: phone => mac('player', phone).toString('hex'),
-      contactStorage,
+      game, environment: env.ACTIVITY_ENVIRONMENT, contactStorage,
     });
-    if (readingDatabase || checkingContact || path === '/api/check-player') return reply(...activity.handle(path, method, data, expected, device));
+    if (readingDatabase || path === '/api/check-player') return reply(...activity.handle(path, method, data, expected, device));
     const before = JSON.stringify(activity.snapshotControl());
     let throttle = state.throttle ?? null;
     const now = Date.now();

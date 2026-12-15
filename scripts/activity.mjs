@@ -10,7 +10,7 @@ export const recentNameScope = 'recent-play:name:v1';
 
 // 本機服務持有活動狀態，Worker 則從 Firestore 快照重建。
 export function createActivity(now = Date.now, control = {}, hashPassword = (value) => createHash('sha256').update(value).digest(),
-  { game = {}, playerKey = value => value, environment = 'test', contactStorage, onRecent } = {}) {
+  { game = {}, environment = 'test', contactStorage, onRecent } = {}) {
   const players = new Map(game.players);
   const runs = new Map(game.runs);
   let session = control.session ?? null;
@@ -87,7 +87,7 @@ export function createActivity(now = Date.now, control = {}, hashPassword = (val
     }));
   }
 
-  const directory = playerDirectory(players, playerKey, contactStorage, () => { gameChanged = true; });
+  const directory = playerDirectory(players, contactStorage, () => { gameChanged = true; });
 
   function databaseView() {
     const assigned = [...players.values()].reduce((sum, p) => sum + (p.playCount || 0), 0);
@@ -105,13 +105,13 @@ export function createActivity(now = Date.now, control = {}, hashPassword = (val
     if (path === '/api/admin/data') {
       return method === 'GET' ? [200, databaseView()] : [405, { error: '此功能僅供查閱。' }];
     }
-    if (path === '/api/admin/check-phone') return method === 'POST'
-      ? directory.check({ field: 'phone', value: data.value }, data.playerId) : [405, { error:'不支援的操作' }];
+    if (path === '/api/admin/check-phone') return [404, { error: '找不到此功能' }];
     if (path === '/api/admin/player') return method === 'POST' ? directory.edit(data) : [405, { error:'不支援的操作' }];
     const active = activeCount();
     const status = () => ({ session, closing });
     const authorized = Boolean(binding && binding.device === device);
-    const admin = () => ({ ...status(), role: 'owner', environment, active: activeCount(), passwordVersion, bindingId: binding?.id ?? null });
+    const admin = () => ({ ...status(), role: 'owner', environment, active: activeCount(), passwordVersion,
+      bindingId: binding?.id ?? null, legacyPhoneData: directory.hasLegacyPhones(runs) });
     if (path === '/api/status' && method === 'GET') {
       return [200, { ...status(), ...(recoverySession && authorized ? { recoverySession } : {}),
         ...(authorized && (session || recoverySession) ? { bindingId: binding.id } : {}),
@@ -129,6 +129,9 @@ export function createActivity(now = Date.now, control = {}, hashPassword = (val
         passwordHash = nextHash;
         passwordVersion++;
         return [200, { ...admin(), password }];
+      } else if (data.action === 'purge-legacy-phones') {
+        const removedLegacyPhones = directory.purgeLegacyPhones(runs);
+        return [200, { ...admin(), removedLegacyPhones }];
       } else if (data.action === 'release') {
         if (!binding || data.bindingId !== binding.id) return [409, { error: '綁定裝置已變更，請重新確認。' }];
         binding = null;
@@ -169,6 +172,7 @@ export function createActivity(now = Date.now, control = {}, hashPassword = (val
       ? directory.check(data) : [400, { error:'請確認輸入的內容。' }];
     if (path === '/api/register' || path === '/api/start') {
       if (closing) return [409, { error: '活動快結束了，現在不能開新的一局。' }];
+      if (Object.hasOwn(data, 'phone')) return [400, { error: '請重新整理，再使用暱稱登入。' }];
       const start = path === '/api/start';
       const deviceQueue = data.bindingId === binding.id;
       let identity;

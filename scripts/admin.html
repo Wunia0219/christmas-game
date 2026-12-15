@@ -21,7 +21,9 @@
         <div class="activity-actions">
           <button id="toggle" disabled>開放活動</button>
           <button id="refresh-status">重新整理狀態</button>
+          <button id="purge-legacy-contacts" type="button" hidden>清除舊聯絡資料</button>
         </div>
+        <p id="legacy-contacts-result" role="status" hidden></p>
         <p id="open-hint" hidden>先產生 6 位數活動密碼，再開放活動。</p>
         <p id="error" role="alert"></p>
       </section>
@@ -60,15 +62,15 @@
           <label for="real-name-search">搜尋真實姓名</label>
           <input id="real-name-search" type="search" autocomplete="off" placeholder="輸入姓名中的任意字" />
         </div>
-        <p id="layout-grid-legend" hidden>欄距格線，每小格 8px，間隔由左至右編為 1～6。</p>
+        <p id="layout-grid-legend" hidden>欄距格線，每小格 8px，間隔由左至右編為 1～5。</p>
       </div>
       <div id="data-table-region">
         <table id="data-table" class="admin-data-table" aria-labelledby="data-title" hidden>
           <colgroup>
             <col class="rank"><col class="real-name"><col class="nickname"><col class="play-count">
-            <col class="score"><col class="phone"><col class="note">
+            <col class="score"><col class="note">
           </colgroup>
-          <thead><tr><th scope="col">名次</th><th scope="col">真實姓名</th><th scope="col">暱稱</th><th scope="col">遊玩次數</th><th scope="col">累計分數</th><th scope="col">手機號碼</th><th scope="col">備註</th></tr></thead>
+          <thead><tr><th scope="col">名次</th><th scope="col">真實姓名</th><th scope="col">暱稱</th><th scope="col">遊玩次數</th><th scope="col">累計分數</th><th scope="col">備註</th></tr></thead>
           <tbody></tbody>
         </table>
       </div>
@@ -81,8 +83,6 @@
     <dialog id="editor-home" aria-labelledby="edit-caption">
       <form id="player-editor">
         <h2 id="edit-caption"></h2>
-        <div id="phone-controls" class="admin-phone-field"><span aria-hidden="true">09</span><input id="edit-number" type="tel" inputmode="numeric" autocomplete="off" pattern="[0-9]{2}-[0-9]{3}-[0-9]{3}" placeholder="XX-XXX-XXX" aria-describedby="edit-number-feedback" /></div>
-        <p id="edit-number-feedback" class="field-feedback" role="status" hidden></p>
         <textarea id="edit-note" maxlength="200" rows="2"></textarea>
         <p id="edit-error" role="alert"></p>
         <div class="activity-actions"><button id="edit-save" type="submit">儲存</button><button type="button" id="edit-cancel">取消</button></div>
@@ -101,6 +101,11 @@
       <h2 id="release-title">解除現場裝置綁定？</h2>
       <p>舊裝置會退出，本局不計分。</p>
       <div class="activity-actions"><button id="release-cancel">取消</button><button id="release-ok">確認解除</button></div>
+    </dialog>
+    <dialog id="legacy-contacts-confirm" aria-labelledby="legacy-contacts-title">
+      <h2 id="legacy-contacts-title">永久清除這個環境的舊聯絡資料？</h2>
+      <p>玩家暱稱、真實姓名、分數、備註和遊玩紀錄會保留。</p>
+      <div class="activity-actions"><button type="button" id="legacy-contacts-cancel">取消</button><button type="button" id="legacy-contacts-ok">確認清除</button></div>
     </dialog>
   </main>
   <script type="module" src="/admin.js"></script>

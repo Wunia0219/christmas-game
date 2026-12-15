@@ -21,8 +21,8 @@
 ## 現場操作
 
 1. **開場**　管理員在後台產生六碼密碼並開放活動。現場瀏覽器輸入密碼後，保持大廳開啟以預載遊戲。同一瀏覽器設定檔的分頁共用綁定。換密碼或重新開放會保留綁定，換設備時須先解除舊綁定。
-2. **登記**　用手機或暱稱登入。新玩家須填領獎用真實姓名，首次有得分的結算才列入名單。暱稱最多 8 字，登記後不能修改。沿用相同暱稱會累加到同一人，真實姓名則可重複。
-3. **核對資料**　管理員與工作人員可在[正式後台](https://ds-xmas.netlify.app/admin/)查閱名單，修改電話與備註後按「儲存」。搜尋真實姓名可直接輸入任意順序的字，符合的字會反白。只有管理員可以控制活動和裝置。
+2. **登記**　使用遊戲暱稱登入，舊玩家沿用原本的暱稱。新玩家須填領獎用真實姓名，首次有得分的結算才列入名單。新暱稱最多 8 字，登記後不能修改。沿用相同暱稱會累加到同一人，真實姓名則可重複。
+3. **核對資料**　管理員與工作人員可在[正式後台](https://ds-xmas.netlify.app/admin/)查閱名單和編輯備註。搜尋真實姓名可直接輸入任意順序的字，符合的字會反白。只有管理員可以控制活動和裝置。
 4. **收場**　大廳顯示「暫估排名」時，先恢復連線並等候補送。「等結算後關閉」允許原裝置完成補送。立即關閉、解除綁定或重開新活動會使舊場次失效。
 
 後台的「最近遊玩」只在展開時接收更新，顯示最近五輪的真實姓名、遊戲暱稱、最近結算時間和完成局數。活動中連續收到同一暱稱的結算會累加本輪局數，正常結算的零分局也會列出。離線場次在補送成功後顯示。總紀錄仍由「查閱玩家資料」按需載入。
@@ -46,7 +46,7 @@
 | 測試 | [玩家](https://ds-xmas-activity.nini900219.workers.dev/) · [後台](https://ds-xmas-activity.nini900219.workers.dev/admin/) | `activity/control` |
 | 正式 | [玩家](https://ds-xmas.netlify.app/) · [後台](https://ds-xmas.netlify.app/admin/) | `activity/production` |
 
-兩個環境共用 `ds-xmas` 資料庫，依服務帳號 UID 隔離。電話、真實姓名與備註加密保存。
+兩個環境共用 `ds-xmas` 資料庫，依服務帳號 UID 隔離。真實姓名與備註加密保存。
 
 1. 執行 `npm test` 及 `npm run build:production`。確認 `dist/_redirects` 指向 `ds-xmas-activity-production.nini900219.workers.dev`。一般本機建置會重新產生 `dist/`，發布前請使用正式建置指令。
 2. 用 `npx wrangler deploy --env production --dry-run` 驗證 Worker 可打包。正式環境須保留原有的 `ACTIVITY_SECRET`、`STORE_EMAIL`、`STORE_PASSWORD`、`FIREBASE_API_KEY`，並在 Firebase 允許正式登入網域。首次發布「最近遊玩」時，先發布 `firestore.rules`，再更新 Worker，讓結算交易可以寫入摘要文件。

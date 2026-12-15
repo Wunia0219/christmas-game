@@ -198,16 +198,9 @@
   font-weight: 800;
 }
 
-.lobby-player-trigger, .lobby-phone {
-  --phone-padding: clamp(13px, 1.35vw, 22px);
-  font: 700 clamp(1rem, min(1.4vw, 2.2dvh), 1.35rem) var(--mono);
-  letter-spacing: .055em;
-}
-
-.lobby-phone-prefix { color: var(--lobby-gold); }
 .player-placeholder { color: #b3a997; }
 
-.lobby-player-trigger, .lobby-phone input, :is(#player-name, #award-name) {
+.lobby-player-trigger, :is(#player-name, #award-name) {
   width: 100%;
   border: 2px solid #4b6273;
   border-radius: 5px;
@@ -220,9 +213,10 @@
   display: flex;
   align-items: center;
   min-height: clamp(44px, 6.03dvh, 68px);
-  padding-inline: var(--phone-padding);
+  padding-inline: clamp(13px, 1.35vw, 22px);
   font-family: inherit;
-  letter-spacing: normal;
+  font-size: clamp(1rem, min(1.4vw, 2.2dvh), 1.35rem);
+  font-weight: 700;
   text-align: start;
   cursor: pointer;
   touch-action: manipulation;
@@ -237,15 +231,15 @@
   white-space: nowrap;
 }
 
-.lobby-phone-dialog {
-  --phone-view-top: 0px;
-  --phone-view-height: 100dvh;
-  --phone-view-gap: max(12px, min(var(--phone-view-height) * .22, var(--phone-view-height) - 252px));
+.lobby-login-dialog {
+  --login-view-top: 0px;
+  --login-view-height: 100dvh;
+  --login-view-gap: max(12px, min(var(--login-view-height) * .22, var(--login-view-height) - 252px));
   position: fixed;
-  inset: calc(var(--phone-view-top) + var(--phone-view-gap)) 0 auto;
+  inset: calc(var(--login-view-top) + var(--login-view-gap)) 0 auto;
   width: min(452px, calc(100% - 28px));
   max-width: none;
-  max-height: calc(var(--phone-view-height) - var(--phone-view-gap) - 12px);
+  max-height: calc(var(--login-view-height) - var(--login-view-gap) - 12px);
   margin: 0 auto;
   padding: 0;
   border: 1px solid #536778;
@@ -256,40 +250,16 @@
   overflow-y: auto;
 }
 
-.lobby-phone-dialog::backdrop { background: #060e1cbf; }
+.lobby-login-dialog::backdrop { background: #060e1cbf; }
 
-.lobby-phone-form {
+.lobby-login-form {
   display: grid;
   gap: 12px;
   padding: clamp(16px, 3vw, 26px);
 }
 
-.lobby-phone-form h2 { font-size: clamp(1.25rem, 3.4vw, 1.625rem); line-height: 1.25; }
-.lobby-phone-form p { color: var(--lobby-muted); font-size: .9375rem; line-height: 1.4; }
-
-.lobby-phone {
-  position: relative;
-  font-size: clamp(1.25rem, 4.5vw, 1.625rem);
-}
-
-.lobby-phone .lobby-phone-prefix {
-  position: absolute;
-  inset-block: 0;
-  inset-inline-start: calc(var(--phone-padding) + 2px);
-  display: grid;
-  align-items: center;
-  pointer-events: none;
-}
-
-.lobby-phone input {
-  display: block;
-  height: 56px;
-  padding-inline: calc(var(--phone-padding) + 2ch + .11em) var(--phone-padding);
-  font: inherit;
-  letter-spacing: inherit;
-}
-
-.lobby-phone input::placeholder { color: #b3a997; opacity: 1; }
+.lobby-login-form h2 { font-size: clamp(1.25rem, 3.4vw, 1.625rem); line-height: 1.25; }
+.lobby-login-form p { color: var(--lobby-muted); font-size: .9375rem; line-height: 1.4; }
 
 :is(#player-name, #award-name) {
   min-height: 56px;
@@ -299,26 +269,23 @@
 }
 
 .lobby-name-step { display: grid; gap: 4px; }
-#player-name:disabled {
+#player-name:read-only {
   background: #293343;
   border-color: #394858;
   color: #c1c7cd;
   -webkit-text-fill-color: currentColor;
   opacity: 1;
-  pointer-events: none;
-  user-select: none;
 }
-.lobby-name-count { text-align: end; font-variant-numeric: tabular-nums; }
-.lobby-phone-form p[data-error] { color: #ff9da1; font-weight: 700; }
+.lobby-login-form p[data-error] { color: #ff9da1; font-weight: 700; }
 
-.lobby-phone-actions {
+.lobby-login-actions {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
   gap: 10px;
   margin-top: 2px;
 }
 
-.lobby-phone-actions button {
+.lobby-login-actions button {
   min-height: 48px;
   border: 1px solid #64798a;
   border-radius: 4px;
@@ -330,13 +297,13 @@
   touch-action: manipulation;
 }
 
-.lobby-phone-actions button:active { background: #35485d; }
-.lobby-phone-actions .lobby-phone-done {
+.lobby-login-actions button:active { background: #35485d; }
+.lobby-login-actions .lobby-login-done {
   border-color: #bf8582;
   background: #883e49;
   box-shadow: inset 0 2px #e7938a40, 0 2px #472834;
 }
-.lobby-phone-actions .lobby-phone-done:active { background: #9a4c56; }
+.lobby-login-actions .lobby-login-done:active { background: #9a4c56; }
 
 .lobby-start {
   display: flex;
@@ -556,7 +523,5 @@
   .lobby-leaderboard { grid-template-rows: auto auto auto; }
   .leaderboard-scroll { block-size: auto; contain: none; }
 }
-
-#alternate-login { justify-self: start; padding: 8px 0; min-height: 44px; font: inherit; background: transparent; border: 0; color: var(--lobby-paper); text-decoration: underline; cursor: pointer; }
 
 .lobby-entry #activity-error:empty { display: none; }

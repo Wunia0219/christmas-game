@@ -22,17 +22,17 @@ test('new player names count visible characters and allow mixed scripts and symb
   const { admin, play } = fixture();
   admin('open');
   const phone = '0900000081';
-  assert.deepEqual(play('register', { phone }), [200, { needsName: true }]);
+  assert.equal(play('register', { phone })[0], 400);
   for (const name of ['', '   ', '小鹿★ㄅMia👩‍💻!', '小\t鹿']) {
-    assert.equal(play('register', { realName: '測試姓名', phone, name })[0], 400);
+    assert.equal(play('register', { realName: '測試姓名', loginName: name })[0], 400);
   }
-  const [status, player] = play('register', { realName: '測試姓名', phone, name: '  小鹿★ㄅMia👩‍💻  ' });
+  const [status, player] = play('register', { realName: '測試姓名', loginName: '  小鹿★ㄅMia👩‍💻  ' });
   assert.equal(status, 200);
   assert.equal(player.name, '小鹿★ㄅMia👩‍💻');
-  const accented = play('register', { realName: '測試姓名', phone: '0900000082', name: '小鹿★ㄅMiae\u0301' });
+  const accented = play('register', { realName: '測試姓名', loginName: '小鹿★ㄅMiae\u0301' });
   assert.equal(accented[0], 200);
   assert.equal(accented[1].name, '小鹿★ㄅMiaé');
-  assert.equal(play('register', { realName: '測試姓名', phone: '0900000083', name: '★' })[0], 200);
+  assert.equal(play('register', { realName: '測試姓名', loginName: '★' })[0], 200);
 });
 
 test('previously registered longer names still log in and can start a round', () => {
@@ -40,27 +40,23 @@ test('previously registered longer names still log in and can start a round', ()
   const name = '去年活動留下的長名字';
   const { admin, play } = fixture(undefined, { game: { players: [[phone, { phone, name, score: 120 }]] } });
   admin('open');
-  const [status, player] = play('register', { phone });
+  const [status, player] = play('register', { loginName: name });
   assert.equal(status, 200);
   assert.equal(player.name, name);
-  assert.equal(play('start', { phone })[0], 201);
+  assert.equal(play('start', { loginName: name })[0], 201);
 });
 
-test('different phone numbers cannot register the same player name', () => {
+test('nickname signup rejects duplicates across Unicode equivalents', () => {
   const { admin, play } = fixture();
   admin('open');
-  const first = '0900000085';
-  const second = '0900000086';
-  const name = '小鹿 Mia';
-  assert.equal(play('register', { realName: '測試姓名', phone: first, name })[0], 200);
-  for (const candidate of [name, '  小鹿  ＭＩＡ  ']) {
-    assert.deepEqual(play('register', { realName: '測試姓名', phone: second, name: candidate }),
-      [409, { error: '這個暱稱有人用了，換一個試試。' }]);
+  const loginName = '小鹿 Mia';
+  assert.equal(play('register', { realName: '測試姓名', loginName })[0], 200);
+  for (const candidate of [loginName, '  小鹿  ＭＩＡ  ']) {
+    assert.equal(play('register', { realName: '另一位玩家', loginName: candidate })[0], 409);
   }
-  assert.equal(play('register', { phone: first })[1].name, name);
-  assert.deepEqual(play('register', { phone: second })[1], { needsName: true });
-  assert.equal(play('register', { realName: '測試姓名', phone: second, name: '小鹿 Mina' })[0], 200);
+  assert.equal(play('register', { loginName })[1].name, loginName);
 });
+
 
 test('new local activities count only registered players and actual plays', () => {
   const { handle } = createActivity();
@@ -68,14 +64,13 @@ test('new local activities count only registered players and actual plays', () =
   const { admin, play } = fixture();
   admin('open');
   assert.deepEqual(play('rankings'), [200, []]);
-  assert.equal(play('register', { realName: '測試姓名', phone: '0900000085', name: '小麋鹿' })[1].rankings.length, 1);
-  assert.equal(play('start', { phone: '0900000085' })[1].totalPlays, 0);
+  assert.equal(play('register', { realName: '測試姓名', loginName: '小麋鹿' })[1].rankings.length, 1);
+  assert.equal(play('start', { loginName: '小麋鹿' })[1].totalPlays, 0);
 });
 
 test('new player names screen common Taiwanese profanity without rejecting ordinary names', () => {
   const { admin, play } = fixture();
   admin('open');
-  const phone = '0900000087';
   for (const name of [
     'SB', '小鹿Ｓ．Ｂ', 'S\u200bB', 'CNM88', 'NMSL', 'Shǎ bī', '小傻★逼', '雞掰', '幹你娘', 'FUCK',
     'e04', 'Ｅ０４', 'e.0.4', 'e04su3', 'e04小鹿', 'G8', 'ㄍㄢˋ', '幹',
@@ -83,28 +78,26 @@ test('new player names screen common Taiwanese profanity without rejecting ordin
     'ㄇㄉ', 'ㄊㄇㄉ', 'ㄍㄋㄋ', 'ㄘㄠˋ', 'ㄇㄚ˙ㄉㄜ', 'ㄇㄚㄉㄜ˙', '小鹿ㄘㄠˋ',
     'cào', 'wocao', 'tamade', 'tsi-bai', 'khàu-pē', 'W.T.F.', 'shit',
   ]) {
-    assert.deepEqual(play('register', { realName: '測試姓名', phone, name }), [400, { error: '這個暱稱不能用在排行榜上，換一個試試。' }], name);
+    assert.deepEqual(play('register', { realName: '測試姓名', loginName: name }), [400, { error: '這個暱稱不能用在排行榜上，換一個試試。' }], name);
   }
   const ordinaryNames = [
     'USB小鹿', 'XiaoLu', '幹部', 'Mia★ㄅ', 'MiaE04', 'Luna04', '操場', '操作員',
     '媽媽的愛', '雞排', '靠背墊', '三小時', 'Cáo', 'Gan', 'Class', 'Made', 'ㄅㄆㄇ',
   ];
-  for (const [index, name] of ordinaryNames.entries()) {
-    const playerPhone = '09' + String(800 + index).padStart(8, '0');
-    assert.equal(play('register', { realName: '測試姓名', phone: playerPhone, name })[0], 200, name);
+  for (const name of ordinaryNames) {
+    assert.equal(play('register', { realName: '測試姓名', loginName: name })[0], 200, name);
   }
 });
 
 test('closed activity rejects player data access and invalidates unfinished rounds across reopening', () => {
   const { status, admin, play } = fixture();
-  const phone = '0900000001';
   assert.equal(status().session, null);
   assert.equal(play('rankings')[0], 403);
-  assert.equal(play('register', { phone })[0], 403);
-  assert.equal(play('start', { phone })[0], 403);
+  assert.equal(play('register', { loginName: '測試玩家' })[0], 403);
+  assert.equal(play('start', { loginName: '測試玩家' })[0], 403);
   const first = admin('open')[1].session;
-  assert.equal(play('register', { realName: '測試姓名', phone, name: '測試玩家' })[0], 200);
-  const { id } = play('start', { phone })[1];
+  assert.equal(play('register', { realName: '測試姓名', loginName: '測試玩家' })[0], 200);
+  const { id } = play('start', { loginName: '測試玩家' })[1];
   assert.equal(admin('close')[1].confirm, true);
   assert.equal(status().session, first);
   admin('force');
@@ -152,9 +145,9 @@ test('two browsers compete for one binding, rotation preserves it, release revok
   const a = devices[claims.findIndex((claim) => claim.code === 200)];
   const b = devices.find((candidate) => candidate !== a);
   assert.equal((await request('status', null, a)).data.authorized, true);
-  assert.equal((await request('register', { realName: '測試姓名', phone: '0900000001', name: '測試玩家' }, a)).code, 200);
-  const { id } = (await request('start', { phone: '0900000001' }, a)).data;
-  for (const [path, body] of [['rankings', null], ['start', { phone: '0900000002' }], ['settle', { id, score: 99 }]]) {
+  assert.equal((await request('register', { realName: '測試姓名', loginName: '測試玩家' }, a)).code, 200);
+  const { id } = (await request('start', { loginName: '測試玩家' }, a)).data;
+  for (const [path, body] of [['rankings', null], ['start', { loginName: '測試玩家' }], ['settle', { id, score: 99 }]]) {
     assert.equal((await request(path, body, b)).code, 403);
   }
   const rotated = (await manage('password')).data;
@@ -179,11 +172,11 @@ test('waiting for players blocks new rounds, records each score once, and closes
   const { status, admin, play } = fixture();
   const phone = '0900000002';
   admin('open');
-  play('register', { realName: '測試姓名', phone, name: '測試玩家' });
-  const first = play('start', { phone })[1];
-  const second = play('start', { phone })[1];
+  play('register', { realName: '測試姓名', loginName: '測試玩家' });
+  const first = play('start', { loginName: '測試玩家' })[1];
+  const second = play('start', { loginName: '測試玩家' })[1];
   admin('finish');
-  assert.equal(play('start', { phone })[0], 409);
+  assert.equal(play('start', { loginName: '測試玩家' })[0], 409);
   const result = play('settle', { id: first.id, score: 60 })[1];
   assert.equal(result.current.score, 60);
   assert.equal(result.activityClosed, false);
@@ -203,8 +196,8 @@ test('leaving or losing the last game releases a pending close', () => {
   const { status, admin, play } = fixture(() => now);
   for (const leave of [true, false]) {
     admin('open');
-    play('register', { realName: '測試姓名', phone: '0900000003', name: '測試玩家' });
-    const { id } = play('start', { phone: '0900000003' })[1];
+    play('register', { realName: '測試姓名', loginName: '測試玩家' });
+    const { id } = play('start', { loginName: '測試玩家' })[1];
     admin('finish');
     if (leave) play('leave', { id });
     else now += 91000;
@@ -215,10 +208,9 @@ test('leaving or losing the last game releases a pending close', () => {
 test('late background requests and settlement retries keep the score and play count unchanged', () => {
   let now = 0;
   const { admin, play } = fixture(() => now);
-  const phone = '0900000004';
   admin('open');
-  play('register', { realName: '測試姓名', phone, name: '測試玩家' });
-  const first = play('start', { phone })[1];
+  play('register', { realName: '測試姓名', loginName: '測試玩家' });
+  const first = play('start', { loginName: '測試玩家' })[1];
   now = 89000;
   const [code, result] = play('settle', { id: first.id, score: 120 });
   assert.equal(code, 200);
@@ -226,33 +218,31 @@ test('late background requests and settlement retries keep the score and play co
   assert.deepEqual(play('heartbeat', { id: first.id }), [200, {}]);
   assert.deepEqual(play('launch', { id: first.id }), [200, {}]);
   assert.deepEqual(play('settle', { id: first.id, score: 120 }), [200, result]);
-  assert.equal(play('start', { phone })[1].totalPlays, first.totalPlays + 1);
+  assert.equal(play('start', { loginName: '測試玩家' })[1].totalPlays, first.totalPlays + 1);
 });
 
 test('lost heartbeat releases the active slot but a finished score can still settle once', () => {
   let now = 0;
   const { admin, play } = fixture(() => now);
   admin('open');
-  const phone = '0900000064';
-  play('register', { realName: '測試姓名', phone, name: '雪鹿' });
-  const { id } = play('start', { phone })[1];
+  play('register', { realName: '測試姓名', loginName: '雪鹿' });
+  const { id } = play('start', { loginName: '雪鹿' })[1];
   play('launch', { id });
   now = 125000;
   assert.equal(admin('open')[1].active, 0);
   assert.equal(play('settle', { id, score: 600 })[1].current.score, 600);
   now += 100000;
   assert.equal(play('settle', { id, score: 600 })[1].current.score, 600);
-  assert.equal(play('start', { phone })[1].totalPlays, 1);
+  assert.equal(play('start', { loginName: '雪鹿' })[1].totalPlays, 1);
 });
 
 test('only a first positive settlement counts, including after offline recovery', () => {
   let now = 0;
   const { admin, play } = fixture(() => now);
-  const phone = '0900000066';
   admin('open');
-  play('register', { realName: '測試姓名', phone, name: '計次雪人' });
+  play('register', { realName: '測試姓名', loginName: '計次雪人' });
   const count = () => play('admin/data')[1].totalPlays;
-  const start = () => play('start', { phone })[1].id;
+  const start = () => play('start', { loginName: '計次雪人' })[1].id;
   const abandoned = start();
   play('launch', { id: abandoned });
   play('leave', { id: abandoned });
@@ -268,15 +258,15 @@ test('only a first positive settlement counts, including after offline recovery'
   assert.equal(count(), 1);
   play('settle', { id: scored, score: 480 });
   assert.equal(count(), 1);
-  assert.equal(play('start', { phone })[1].totalPlays, 1);
+  assert.equal(play('start', { loginName: '計次雪人' })[1].totalPlays, 1);
 });
 
 test('scheduled closure permits only recovery of the old round and a new session revokes it', () => {
   let now = 0;
   const { status, admin, play } = fixture(() => now);
-  const previous = admin('open')[1].session, phone = '0900000064';
-  play('register', { realName: '測試姓名', phone, name: '雪鹿' });
-  const { id } = play('start', { phone })[1];
+  const previous = admin('open')[1].session;
+  play('register', { realName: '測試姓名', loginName: '雪鹿' });
+  const { id } = play('start', { loginName: '雪鹿' })[1];
   admin('finish');
   now = 121000;
   assert.equal(status().session, null);
@@ -292,9 +282,9 @@ test('scheduled closure permits only recovery of the old round and a new session
 test('abandoned, expired and explicitly voided rounds cannot be recovered', () => {
   let now = 0;
   const { admin, play } = fixture(() => now);
-  const first = admin('open')[1].session, phone = '0900000064';
-  play('register', { realName: '測試姓名', phone, name: '雪鹿' });
-  const start = () => play('start', { phone })[1].id;
+  const first = admin('open')[1].session;
+  play('register', { realName: '測試姓名', loginName: '雪鹿' });
+  const start = () => play('start', { loginName: '雪鹿' })[1].id;
   let id = start();
   play('leave', { id });
   assert.equal(play('settle', { id, score: 90 })[0], 410);
@@ -307,14 +297,14 @@ test('abandoned, expired and explicitly voided rounds cannot be recovered', () =
 test('activity rankings use settlement order for equal scores, even within the same millisecond', () => {
   const { admin, play } = fixture(() => 300);
   admin('open');
-  const firstRegistration = '0900000006';
-  const firstScore = '0900000007';
-  const third = '0900000008';
-  play('register', { realName: '測試姓名', phone: firstRegistration, name: '甲測試' });
-  play('register', { realName: '測試姓名', phone: firstScore, name: '乙測試' });
-  play('register', { realName: '測試姓名', phone: third, name: '丙測試' });
-  const scoreRound = (phone, score) => {
-    const { id } = play('start', { phone })[1];
+  const firstRegistration = '甲測試';
+  const firstScore = '乙測試';
+  const third = '丙測試';
+  play('register', { realName: '測試姓名', loginName: '甲測試' });
+  play('register', { realName: '測試姓名', loginName: '乙測試' });
+  play('register', { realName: '測試姓名', loginName: '丙測試' });
+  const scoreRound = (loginName, score) => {
+    const { id } = play('start', { loginName })[1];
     const [status, result] = play('settle', { id, score });
     assert.equal(status, 200);
     return { id, result };
@@ -334,17 +324,16 @@ test('activity rankings use settlement order for equal scores, even within the s
 
 test('repeated activity cycles preserve scores and allow a scheduled close to be canceled', () => {
   const { status, admin, play } = fixture();
-  const phone = '0900000005';
   let previousSession;
   for (let cycle = 0; cycle < 10; cycle++) {
     const { session } = admin('open')[1];
     assert.notEqual(session, previousSession);
-    const [, profile] = play('register', { realName: '測試姓名', phone, name: '測試玩家' });
+    const [, profile] = play('register', cycle ? { loginName: '測試玩家' } : { loginName: '測試玩家', realName: '測試姓名' });
     assert.equal(profile.rankings.find(row => row.current).score, cycle * 30);
-    const { id } = play('start', { phone })[1];
+    const { id } = play('start', { loginName: '測試玩家' })[1];
     assert.equal(admin('close')[1].confirm, true);
     assert.equal(admin('finish')[1].closing, true);
-    assert.equal(play('start', { phone })[0], 409);
+    assert.equal(play('start', { loginName: '測試玩家' })[0], 409);
     assert.equal(admin('open')[1].closing, false);
     assert.equal(status().session, session);
     assert.equal(play('settle', { id, score: 30 })[1].current.score, (cycle + 1) * 30);

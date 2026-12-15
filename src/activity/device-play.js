@@ -11,20 +11,12 @@ let authorized = false, bindingId, accepting = false, reachable = true, running;
 let confirmed = [];
 let boardRevision = 0;
 const scopeOf = r => [r.session, r.bindingId, r.id].join(':');
-const phones = new Map();
 const nicknames = new Map();
 const boardPlayer = key => confirmed.find(row => playerNameKey(row.label) === key);
 const knownNickname = key => nicknames.has(key) || Boolean(boardPlayer(key));
-function cache(name, identity, phone) {
+function cache(name, identity) {
   const profile = { name, identity };
-  const key = playerNameKey(name);
-  if (phone) {
-    for (const [oldNumber, old] of phones) {
-      if (oldNumber !== phone && playerNameKey(old.name) === key) phones.delete(oldNumber);
-    }
-    phones.set(phone, profile);
-  }
-  nicknames.set(key, profile);
+  nicknames.set(playerNameKey(name), profile);
   return profile;
 }
 
@@ -35,7 +27,6 @@ export function discardDraft(player) {
   if (!identity?.profileId) return;
   const key = playerNameKey(player.name);
   if (nicknames.get(key)?.identity === identity) nicknames.delete(key);
-  if (phones.get(identity.phone)?.identity === identity) phones.delete(identity.phone);
 }
 
 async function readIdentity(record) {
@@ -44,7 +35,6 @@ async function readIdentity(record) {
 }
 export function observeStatus(state) {
   if (state.bindingId !== bindingId) {
-    phones.clear();
     nicknames.clear();
     setConfirmed([]);
   }
@@ -114,18 +104,18 @@ export async function registerPlayer(data, options) {
     if (r.score === 0 || !r.contact || nicknames.has(playerNameKey(r.name))) continue;
     try {
       const identity = await readIdentity(r);
-      cache(r.name, identity, identity.phone);
+      cache(r.name, identity.phone ? { loginName: r.name } : identity);
     } catch { /* An unreadable receipt is handled by the sync queue. */ }
   }
-  const known = data.phone ? phones.get(data.phone) : nicknames.get(playerNameKey(data.loginName));
+  const key = playerNameKey(data.loginName);
+  const known = nicknames.get(key);
   if (known?.identity.profileVersion && accepting) return { ...known, offline: !online() };
   if (online()) {
     try {
       const result = await activityRequest('register', { ...data, defer: true }, options);
       options?.signal?.throwIfAborted();
-      if (result.pending) return cache(result.name, data, data.phone);
-      if (result.name) cache(result.name, { loginName: result.name }, data.phone);
-      if (!result.name && data.phone) phones.delete(data.phone);
+      if (result.pending) return cache(result.name, data);
+      if (result.name) cache(result.name, { loginName: result.name });
       acceptBoard(result.rankings);
       return result;
     } catch (error) {
@@ -136,20 +126,17 @@ export async function registerPlayer(data, options) {
   if (options?.signal?.reason?.name === 'AbortError') throw options.signal.reason;
   if (!accepting) throw Error('等網路恢復就能開始玩。');
   if (known) return { ...known, offline: true };
-  if (!data.phone) {
-    const existing = boardPlayer(playerNameKey(data.loginName));
-    if (existing) return { ...cache(existing.label, {loginName: existing.label}), offline: true };
-  }
-  if (data.phone && !data.name) return { needsName: true };
-  const checked = checkPlayerName(data.phone ? data.name : data.loginName);
+  const existing = boardPlayer(key);
+  if (existing) return { ...cache(existing.label, { loginName: existing.label }), offline: true };
+  const checked = checkPlayerName(data.loginName);
   if (checked.error) throw Error(checked.error);
-  if (!data.phone && data.realName === undefined) return { needsRealName: true, offline: true };
+  if (data.realName === undefined) return { needsRealName: true, offline: true };
   if (!cleanAwardName(data.realName)) throw Error(awardRequired);
   if (knownNickname(playerNameKey(checked.name))) throw Error(nicknameTaken);
-  return { ...cache(checked.name, data, data.phone), offline: true };
+  return { ...cache(checked.name, data), offline: true };
 }
 export async function openRun(player) {
-  const identity = player.identity || { phone: player.phone, name: player.name };
+  const identity = player.identity || { loginName: player.name };
   const run = { name: player.name, bindingId };
   if (online() && !player.offline) {
     try {
@@ -197,7 +184,7 @@ export async function post(record) {
   if (contact) {
     const old = nicknames.get(playerNameKey(record.name));
     if (old?.identity.profileId === data.profileId) nicknames.delete(playerNameKey(record.name));
-    cache(result.current.label, {loginName: result.current.label}, data.phone);
+    cache(result.current.label, { loginName: result.current.label });
   }
   return result;
 }

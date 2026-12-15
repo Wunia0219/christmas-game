@@ -6,13 +6,12 @@ import { activityResponse, adminRole } from '../cloud/worker.mjs';
 import { createActivity } from '../scripts/activity.mjs';
 import { adminPhoneStorage } from '../cloud/admin-phone.mjs';
 
-const phone = '0900000001', corrected = '0900000002';
+const phone = '0900000001';
 const realName = '範例領獎人', note = '測試聯絡備註';
 const ticket = () => 'guest-' + randomUUID();
-function fixture() {
-  const activity = createActivity(undefined, undefined, undefined, {
-    playerKey: n => 'test-key-' + n.slice(-3), contactStorage: adminPhoneStorage('test-secret','test'),
-  });
+const contactStorage = adminPhoneStorage('test-secret','test');
+function fixture(game) {
+  const activity = createActivity(undefined, undefined, undefined, { game, contactStorage });
   const admin = action => activity.handle('/api/admin','POST',{action,session:activity.snapshotControl().session})[1];
   const {password} = admin('password');
   const {session} = admin('open');
@@ -23,86 +22,96 @@ function fixture() {
   return {call,offline,activity,admin};
 }
 
-test('first registrations require an award name, returning players skip it, corrections retain all scores', () => {
-  const {call,activity,admin} = fixture();
-  const nick = '雪花';
-  assert.deepEqual(call('register',{loginName:nick}),[200,{needsRealName:true}]);
-  assert.equal(call('register',{phone,name:nick})[0],400);
-  assert.equal(call('register',{loginName:nick,realName:'   '})[0],400);
-  assert.equal(call('admin/data')[1].players.length,0);
-  assert.equal(call('register',{loginName:nick,realName})[1].name,nick);
-  assert.equal(call('register',{loginName:nick})[1].name,nick);
-  const {id} = call('start',{loginName:nick})[1];
-  const [first] = call('admin/data')[1].players;
-  assert.equal(first.phone,null);
-  assert.deepEqual([first.realName,first.note],[realName,'']);
-  const {playerId} = first;
-  assert.equal(call('admin/player',{playerId,revision:0,phone,note})[0],200);
-  assert.equal(call('admin/player',{playerId,revision:0,note:'舊資料'})[0],409);
-  assert.equal(call('register',{phone})[1].name,nick);
-  assert.equal(call('settle',{id,score:90})[1].current.score,90);
-  assert.equal(call('register',{phone:corrected,name:'雪人',realName})[0],200);
-  assert.equal(call('admin/player',{playerId,revision:1,phone:corrected})[0],409);
-  assert.equal(call('admin/player',{playerId,revision:1,score:99})[0],400);
-  const newPhone = '0900000003';
-  assert.equal(call('admin/player',{playerId,revision:1,phone:newPhone})[0],200);
-  assert.deepEqual(call('register',{phone})[1],{needsName:true});
-  assert.equal(call('register',{phone:newPhone})[1].name,nick);
-  assert.equal(call('board')[1].totalPlays,1);
-  for (const route of [call('register',{loginName:nick})[1],call('board')[1],call('settle',{id,score:90})[1],activity.snapshotGame()]) {
-    const json=JSON.stringify(route);
-    for (const secret of [phone,newPhone,note,realName]) assert.ok(!json.includes(secret));
-  }
-  admin('close');
-  assert.equal(call('admin/player',{playerId,revision:2,note:''})[0],200);
-  const saved=call('admin/data')[1].players.find(p=>p.playerId===playerId);
-  assert.deepEqual([saved.phone,saved.realName,saved.note,saved.score,saved.playCount],[newPhone,realName,'',90,1]);
+test('nickname signup requires an award name and admins can edit notes only', () => {
+  const { call } = fixture();
+  const loginName = '雪花';
+  assert.deepEqual(call('register', { loginName }), [200, { needsRealName: true }]);
+  assert.equal(call('register', { phone, name: loginName })[0], 400);
+  assert.equal(call('register', { loginName, realName: '   ' })[0], 400);
+  assert.deepEqual(call('admin/data')[1].players, []);
+  assert.equal(call('register', { loginName, realName })[1].name, loginName);
+  assert.equal(call('register', { loginName })[1].name, loginName);
+  assert.equal(call('start', { phone })[0], 400);
+  const { id } = call('start', { loginName })[1];
+  const { playerId } = call('admin/data')[1].players[0];
+  assert.equal(call('admin/player', { playerId, revision: 0, phone, note })[0], 400);
+  assert.equal(call('admin/player', { playerId, revision: 0, note })[0], 200);
+  assert.equal(call('admin/player', { playerId, revision: 0, note: '舊資料' })[0], 409);
+  assert.equal(call('settle', { id, score: 90 })[1].current.score, 90);
+  const [saved] = call('admin/data')[1].players;
+  assert.deepEqual([saved.realName, saved.note, saved.score, saved.playCount], [realName, note, 90, 1]);
+  assert.equal(Object.hasOwn(saved, 'phone'), false);
 });
 
+test('removing legacy phones keeps identities, encrypted names and notes, and pending scores', () => {
+  const oldId = 'a'.repeat(64);
+  const legacyName = '去年的玩家';
+  const { call, offline, activity, admin } = fixture({
+    playCountsVersion: 1, plays: 2,
+    players: [[oldId, { phone: oldId, name: legacyName, score: 90, playCount: 2,
+      loginKey: oldId, adminPhone: contactStorage.seal(phone, oldId),
+      awardName: contactStorage.seal(realName, 'award:' + oldId),
+      staffNote: contactStorage.seal(note, 'note:' + oldId), contactRevision: 3 }]],
+  });
+  const { id: pending } = call('start', { loginName: legacyName })[1];
+  assert.equal(call('admin/data')[1].players[0].realName, realName);
+  assert.equal(admin('purge-legacy-phones').removedLegacyPhones, 1);
+  assert.equal(admin('purge-legacy-phones').removedLegacyPhones, 0);
+  const [saved] = call('admin/data')[1].players;
+  assert.notEqual(saved.playerId, oldId);
+  assert.deepEqual([saved.name, saved.realName, saved.note, saved.score, saved.playCount, saved.revision],
+    [legacyName, realName, note, 90, 2, 3]);
+  const legacyFields = JSON.stringify(activity.snapshotGame());
+  for (const retired of [oldId, phone, 'adminPhone', 'loginKey']) assert.ok(!legacyFields.includes(retired));
+  assert.equal(call('settle', { id: pending, score: 30 })[1].current.score, 120);
+  assert.equal(call('settle-device', offline({ phone, name: legacyName }, 60))[1].current.score, 180);
+  assert.equal(call('register', { loginName: legacyName })[1].name, legacyName);
+  assert.equal(Object.hasOwn(call('admin/data')[1].players[0], 'phone'), false);
+});
+
+
 test('deferred signup stays out of the directory and board until a positive result', () => {
-  for (const login of [{ loginName: '冬雨' }, { phone, name: '冬雨' }]) {
-    const { call, offline, activity, admin } = fixture();
-    const identity = { ...login, realName, profileVersion: 2, profileId: ticket() };
-    const { bindingId } = call('status')[1];
-    const start = () => call('start', { profileId: identity.profileId, bindingId })[1].id;
-    const empty = activity.snapshotGame();
-    assert.deepEqual(call('register', { ...identity, defer: true }), [200, { name: '冬雨', pending: true }]);
-    assert.deepEqual(activity.snapshotGame(), empty);
+  const { call, offline, activity, admin } = fixture();
+  const identity = { loginName: '冬雨', realName, profileVersion: 2, profileId: ticket() };
+  const { bindingId } = call('status')[1];
+  const start = () => call('start', { profileId: identity.profileId, bindingId })[1].id;
+  const empty = activity.snapshotGame();
+  assert.deepEqual(call('register', { ...identity, defer: true }), [200, { name: '冬雨', pending: true }]);
+  assert.deepEqual(activity.snapshotGame(), empty);
 
-    const abandoned = start();
-    assert.equal(call('leave', { id: abandoned })[0], 200);
-    assert.deepEqual(activity.snapshotGame(), empty);
-    const zero = { ...identity, id: start(), bindingId, score: 0 };
-    for (const record of [zero, zero, offline(identity, 0)]) {
-      const [status, result] = call('settle-device', record);
-      assert.equal(status, 200);
-      assert.equal(result.current.rank, null);
-      assert.deepEqual(result.rankings, []);
-    }
-    assert.deepEqual(call('admin/data')[1].players, []);
-    const { recent, ...game } = activity.snapshotGame();
-    const saved = JSON.stringify(game);
-    for (const privateValue of ['冬雨', phone, realName, identity.profileId]) assert.ok(!saved.includes(privateValue));
-    assert.deepEqual(recent.rows.map(({ name, completed }) => [name, completed]), [['冬雨', 2]]);
-    for (const privateValue of [phone, realName, identity.profileId]) assert.ok(!JSON.stringify(recent).includes(privateValue));
-
-    const scored = { ...identity, id: start(), bindingId, score: 250 };
-    assert.equal(call('settle-device', { ...scored, profileId: ticket() })[0], 400);
-    assert.deepEqual(call('admin/data')[1].players, []);
-    admin('finish');
-    for (const record of [scored, scored]) {
-      const [status, result] = call('settle-device', record);
-      assert.equal(status, 200);
-      assert.equal(result.current.score, 250);
-      assert.equal(result.current.label, '冬雨');
-      assert.equal(result.totalPlays, 1);
-      assert.equal(result.activityClosed, true);
-    }
-    const { players: [player] } = call('admin/data')[1];
-    assert.equal(player.realName, realName);
-    assert.equal(player.phone, login.phone || null);
-    assert.equal(activity.recentView()[0].completed, 3);
+  const abandoned = start();
+  assert.equal(call('leave', { id: abandoned })[0], 200);
+  assert.deepEqual(activity.snapshotGame(), empty);
+  const zero = { ...identity, id: start(), bindingId, score: 0 };
+  for (const record of [zero, zero, offline(identity, 0)]) {
+    const [status, result] = call('settle-device', record);
+    assert.equal(status, 200);
+    assert.equal(result.current.rank, null);
+    assert.deepEqual(result.rankings, []);
   }
+  assert.deepEqual(call('admin/data')[1].players, []);
+  const { recent, ...game } = activity.snapshotGame();
+  const saved = JSON.stringify(game);
+  for (const privateValue of ['冬雨', phone, realName, identity.profileId]) assert.ok(!saved.includes(privateValue));
+  assert.deepEqual(recent.rows.map(({ name, completed }) => [name, completed]), [['冬雨', 2]]);
+  for (const privateValue of [phone, realName, identity.profileId]) assert.ok(!JSON.stringify(recent).includes(privateValue));
+
+  const scored = { ...identity, id: start(), bindingId, score: 250 };
+  assert.equal(call('settle-device', { ...scored, profileId: ticket() })[0], 400);
+  assert.deepEqual(call('admin/data')[1].players, []);
+  admin('finish');
+  for (const record of [scored, scored]) {
+    const [status, result] = call('settle-device', record);
+    assert.equal(status, 200);
+    assert.equal(result.current.score, 250);
+    assert.equal(result.current.label, '冬雨');
+    assert.equal(result.totalPlays, 1);
+    assert.equal(result.activityClosed, true);
+  }
+  const { players: [player] } = call('admin/data')[1];
+  assert.equal(player.realName, realName);
+  assert.equal(Object.hasOwn(player, 'phone'), false);
+  assert.equal(activity.recentView()[0].completed, 3);
 });
 
 test('offline nickname profiles survive a lost registration response, collisions and replay', () => {
@@ -167,10 +176,9 @@ test('recent play groups consecutive completions and retains the five latest tur
     [['雪球', 1], ['小麋鹿', 1], ['雪球', 1], ['小麋鹿', 1], ['雪球', 1]]);
 });
 
-test('field checks are read-only, hide personal data, allow namesakes and keep phone lookups admin-only', () => {
+test('field checks are read-only, hide personal data, allow namesakes and reject phone lookups', () => {
   const {call,activity}=fixture();
-  call('register',{phone,name:'Snow',realName});
-  const owner=call('admin/data')[1].players[0].playerId;
+  call('register',{loginName:'Snow',realName});
   const before=activity.snapshotGame();
   for (const [field,value,matched] of [['nickname',' ＳＮＯＷ ',true],['nickname','雪兔',false],
       ['realName','  '+realName,true],['realName','另一人',false]]) {
@@ -179,13 +187,12 @@ test('field checks are read-only, hide personal data, allow namesakes and keep p
   assert.equal(call('check-player',{field:'phone',value:phone})[0],400);
   assert.equal(call('check-player',{field:'realName',value:' '})[0],400);
   assert.equal(activity.handle('/api/check-player','POST',{field:'nickname',value:'Snow'},activity.snapshotControl().session,'other')[0],403);
-  assert.deepEqual(call('admin/check-phone',{value:phone,playerId:owner}),[200,{matched:false}]);
-  assert.deepEqual(call('admin/check-phone',{value:phone,playerId:'another'}),[200,{matched:true}]);
+  assert.equal(call('admin/check-phone',{value:phone})[0],404);
   assert.deepEqual(activity.snapshotGame(),before);
-  assert.equal(call('register',{phone,name:'不同暱稱',realName,profileVersion:2,profileId:ticket()})[0],409);
-  assert.equal(call('register',{phone})[1].name,'Snow');
-  assert.equal(call('register',{phone:corrected,name:'snow',realName})[0],409);
-  assert.equal(call('register',{phone:corrected,name:'雪兔',realName})[0],200);
+  assert.equal(call('register',{phone,name:'不同暱稱',realName,profileVersion:2,profileId:ticket()})[0],400);
+  assert.equal(call('register',{loginName:'Snow'})[1].name,'Snow');
+  assert.equal(call('register',{loginName:'snow',realName})[0],409);
+  assert.equal(call('register',{loginName:'雪兔',realName})[0],200);
   assert.equal(call('admin/data')[1].totalPlays,0);
 });
 
@@ -213,7 +220,8 @@ test('configured colleague can view and edit player details without activity con
   assert.equal((await request('/data',null,false)).status,403);
   const {players:[p]}=await(await request('/data')).json();
   assert.equal((await request('/check-phone',{playerId:p.playerId,value:phone},false)).status,403);
-  assert.deepEqual(await(await request('/check-phone',{playerId:p.playerId,value:phone})).json(),{matched:false});
+  assert.equal((await request('/check-phone',{playerId:p.playerId,value:phone})).status,404);
+  assert.equal((await request('',{action:'purge-legacy-phones',session:null})).status,403);
   assert.equal(version,0);
   const patch={playerId:p.playerId,revision:0,note};
   assert.equal((await request('/player',patch,false)).status,403);
@@ -222,37 +230,26 @@ test('configured colleague can view and edit player details without activity con
   assert.equal((await(await request('/data')).json()).players[0].note,note);
 });
 
-test('device handles new and returning offline players and retires a corrected phone after a successful lookup', async t => {
+test('device handles new and returning players by nickname while offline', async t => {
   const { registerPlayer, observeStatus, disconnected, acceptBoard, checkPlayerField } = await import('../src/activity/device-play.js');
   const state={authorized:true,bindingId:'fixture'};
   observeStatus(state);
   acceptBoard([{rank:1,label:'老暱稱',score:80}]);
   disconnected();
   assert.equal((await registerPlayer({loginName:'老暱稱'})).name,'老暱稱');
-  assert.equal((await registerPlayer({phone})).needsName,true);
-  const guest=await registerPlayer({phone,name:'小鈴',realName});
+  const guest=await registerPlayer({loginName:'小鈴',realName});
   const signal = new AbortController().signal;
   assert.equal((await checkPlayerField('realName',realName,signal)).matched,true);
   assert.equal((await checkPlayerField('nickname','小鈴',signal)).matched,true);
   assert.deepEqual(await checkPlayerField('realName','雲端未核對',signal),{matched:false,offline:true});
   assert.ok(guest.offline);
-  assert.equal((await registerPlayer({phone})).identity.profileId,guest.identity.profileId);
   assert.equal((await registerPlayer({loginName:'小鈴'})).identity.profileId,guest.identity.profileId);
   assert.equal((await registerPlayer({loginName:'未登記'})).needsRealName,true);
-  await assert.rejects(registerPlayer({phone:corrected,name:'小鈴',realName}));
   const another=await registerPlayer({loginName:'未登記',realName});
   assert.notEqual(another.identity.profileId,guest.identity.profileId);
-  observeStatus({...state,bindingId:'next'});
   const original = Object.getOwnPropertyDescriptor(globalThis,'location');
   Object.defineProperty(globalThis,'location',{configurable:true,value:{hostname:'game.example'}});
   t.after(()=>{if(original) Object.defineProperty(globalThis,'location',original); else delete globalThis.location;});
-  t.mock.method(globalThis,'fetch',async()=>Response.json({name:'老暱稱',rankings:[]}));
-  await registerPlayer({phone});
-  await registerPlayer({phone:corrected});
-  disconnected();
-  assert.equal((await registerPlayer({phone})).needsName,true);
-  assert.equal((await registerPlayer({phone:corrected})).name,'老暱稱');
-
   observeStatus({...state,bindingId:'draft'});
   t.mock.method(globalThis,'fetch',async (_url, request) => {
     const draft = JSON.parse(request.body);
@@ -265,18 +262,17 @@ test('device handles new and returning offline players and retires a corrected p
   assert.equal((await registerPlayer({loginName:'新玩家'})).identity.profileId,draft.identity.profileId);
 });
 
-test('abandoning a draft releases both login methods without evicting a later player', async () => {
+test('abandoning a nickname draft does not evict a later player', async () => {
   const { observeStatus, disconnected, registerPlayer, discardDraft, checkPlayerField } =
     await import('../src/activity/device-play.js');
   observeStatus({ authorized: true, bindingId: 'abandon' });
   disconnected();
   const name = '小松果';
-  const draft = await registerPlayer({ phone, name, realName });
+  const draft = await registerPlayer({ loginName: name, realName });
   discardDraft({ name, identity: draft.identity });
-  assert.equal((await registerPlayer({ phone })).needsName, true);
   assert.equal((await registerPlayer({ loginName: name })).needsRealName, true);
   assert.equal((await checkPlayerField('realName', realName)).matched, false);
-  const next = await registerPlayer({ phone, name, realName: '另一位玩家' });
+  const next = await registerPlayer({ loginName: name, realName: '另一位玩家' });
   discardDraft(draft);
   assert.equal((await registerPlayer({ loginName: name })).identity.profileId, next.identity.profileId);
   assert.notEqual(next.identity.profileId, draft.identity.profileId);
@@ -311,7 +307,7 @@ test('only scored offline receipts can restore a signup after a player change', 
   disconnected();
   for (const score of [0, 90]) {
     const name = '小雪花';
-    const draft = await registerPlayer({ phone, name, realName });
+    const draft = await registerPlayer({ loginName: name, realName });
     const run = await openRun(draft);
     discardDraft(draft);
     assert.ok(prepareFinish(run, 'lost', score).saved);
@@ -319,13 +315,10 @@ test('only scored offline receipts can restore a signup after a player change', 
     assert.equal((await checkPlayerField('nickname', name)).matched, score > 0);
     assert.equal((await checkPlayerField('realName', realName)).matched, score > 0);
     const byName = await registerPlayer({ loginName: name });
-    const byPhone = await registerPlayer({ phone });
     if (score === 0) {
       assert.equal(byName.needsRealName, true);
-      assert.equal(byPhone.needsName, true);
     } else {
       assert.equal(byName.identity.profileId, draft.identity.profileId);
-      assert.equal(byPhone.identity.profileId, draft.identity.profileId);
     }
   }
 });

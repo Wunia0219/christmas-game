@@ -4,7 +4,7 @@ import { openRun, prepareFinish, canSend, post, accepted, flush, retryable, disc
 import { bindFullscreen } from './shared/fullscreen.js';
 import { createHeaderDeer } from './game/header-deer.js';
 import { openEntryIntro } from './intro/intro.js';
-import { clearPlayerPhone, getPlayer, openPhoneDialog, lobbyRankings } from './lobby/lobby.js';
+import { clearPlayer, getPlayer, openPlayerDialog, lobbyRankings } from './lobby/lobby.js';
 import { fadeBackgroundMusic, prepareEntryChime, setBackgroundMusic } from './shared/music.js';
 import { hideSettlement, showSettlement, transitionToLobby } from './ranking/settlement.js';
 
@@ -16,7 +16,7 @@ const headerDeer = createHeaderDeer(document.getElementById('header-deer'));
 const field = document.getElementById('field');
 const enterGame = document.getElementById('enter-game');
 const startLabel = enterGame.textContent;
-const editPhone = document.getElementById('edit-phone');
+const editPlayer = document.getElementById('edit-player');
 const lobbyAnnouncement = document.getElementById('lobby-announcement');
 const lobbyPath = new URL('./', enterGame.href).pathname;
 const gameAnnouncement = document.getElementById('announcement');
@@ -195,7 +195,7 @@ function showCurrentView({ startingGame = false } = {}) {
   const switching = showingGame !== undefined;
   showingGame = inGame;
 
-  if (switching) clearPlayerPhone();
+  if (switching) clearPlayer();
   lobby.hidden = inGame;
   gameView.hidden = !inGame;
   headerDeer.setActive(inGame);
@@ -233,7 +233,7 @@ function setStartLoading(loading) {
   enterGame.textContent = loading ? '載入中…' : startLabel;
   enterGame.setAttribute('aria-busy', String(loading));
   enterGame.setAttribute('aria-disabled', String(loading));
-  editPhone.disabled = loading;
+  editPlayer.disabled = loading;
   lobbyAnnouncement.textContent = loading ? '遊戲載入中。' : '';
 }
 
@@ -241,7 +241,7 @@ async function startGame(openingClick) {
   if (starting || entry || showingGame) return;
   const player = getPlayer();
   if (!player) {
-    openPhoneDialog(startGame, openingClick);
+    openPlayerDialog(startGame, openingClick);
     return;
   }
 
@@ -319,7 +319,7 @@ window.addEventListener('popstate', () => {
     closeEntryIntro();
     if (!showingGame) {
       leaveRun();
-      clearPlayerPhone();
+      clearPlayer();
       fadeBackgroundMusic(lobbyVolume);
       enterGame.focus({ preventScroll: true });
     }

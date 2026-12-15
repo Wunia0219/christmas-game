@@ -1,6 +1,3 @@
-import { formatAdminPhone, phoneSuffix, phoneConflict, incompletePhone } from '../src/shared/phone.js';
-import { bindAdminPhone } from '../src/shared/admin-phone-input.js';
-import { fieldCheck, showField } from '../src/shared/field-feedback.js';
 import { createNameSearch } from '../src/activity/admin-name-search.js';
 const toggle = document.querySelector('#toggle');
 const dialog = document.querySelector('#confirm');
@@ -30,7 +27,10 @@ const number = new Intl.NumberFormat('zh-TW');
 const $ = id => document.querySelector('#' + id);
 const editor = $('player-editor');
 const editorDialog = $('editor-home');
+const editNote = $('edit-note');
 const overview = document.querySelector('.admin-overview');
+const purgeContacts = $('purge-legacy-contacts');
+const purgeDialog = $('legacy-contacts-confirm');
 const recentPanel = $('recent-play');
 const recentStatus = $('recent-status');
 const recentRows = $('recent-rows');
@@ -45,27 +45,6 @@ if (compact) {
   compact.addEventListener('change', adapt);
 }
 let editing;
-const editNumber = $('edit-number');
-const showNumber = (message, error) => showField(editNumber, $('edit-number-feedback'), message, error);
-const contactCheck = fieldCheck({
-  read(finished) {
-    if (editing?.field !== 'phone') return;
-    const suffix = editNumber.value.replaceAll('-', '');
-    if (!suffix && !editing.player.phone) return;
-    if (!/^\d{8}$/.test(suffix)) return finished ? {message:incompletePhone, error:true} : null;
-    const value = '09' + suffix, playerId = editing.player.playerId;
-    if (value !== editing.player.phone) return {key:playerId + '/' + value, playerId, value};
-  },
-  async check({playerId,value}, signal) {
-    const response = await fetch('/api/admin/check-phone', { method:'POST', headers:{'Content-Type':'application/json', ...await adminHeaders()},
-      body:JSON.stringify({playerId,value}), signal:AbortSignal.any([signal,AbortSignal.timeout(4000)]) });
-    if (!response.ok) throw Error();
-    return (await response.json()).matched ? {message:phoneConflict, error:true} : {};
-  },
-  show: showNumber,
-});
-bindAdminPhone(editNumber, {changed: () => contactCheck.schedule(), invalid: message => { contactCheck.reset(); showNumber(message, true); }});
-editNumber.onblur = event => { if (event.relatedTarget !== $('edit-cancel')) contactCheck.schedule(true); };
 let state;
 let busy = false;
 let pendingRefresh;
@@ -160,6 +139,13 @@ function display(next) {
   generate.hidden = !hasPassword;
   generate.disabled = busy;
   release.disabled = busy || !next.bindingId;
+  purgeContacts.hidden = !next.legacyPhoneData;
+  purgeContacts.disabled = busy;
+  if (Number.isSafeInteger(next.removedLegacyPhones)) {
+    const result = $('legacy-contacts-result');
+    result.textContent = '已清除 ' + number.format(next.removedLegacyPhones) + ' 筆舊聯絡資料。';
+    result.hidden = false;
+  }
   readData.disabled = readingData || Boolean(editing);
   document.querySelector('#device-state').textContent = next.bindingId ? '已綁定一台瀏覽器' : '目前尚無裝置綁定';
   document.querySelector('#password-state').textContent = next.passwordVersion
@@ -188,7 +174,7 @@ function showUnavailable(message, retry = false) {
   pages = [];
   dataSummary = dataStatus.textContent = nameSearch.value = '';
   document.querySelector('#state').textContent = message;
-  toggle.disabled = generate.disabled = release.disabled = readData.disabled = true;
+  toggle.disabled = generate.disabled = release.disabled = purgeContacts.disabled = readData.disabled = true;
   openHint.hidden = true;
   cloudLogin?.showAccess(false);
 }
@@ -223,7 +209,7 @@ function refresh() {
 }
 async function change(action) {
   if (busy) return;
-  busy = toggle.disabled = generate.disabled = release.disabled = true;
+  busy = toggle.disabled = generate.disabled = release.disabled = purgeContacts.disabled = true;
   revision++;
   error.textContent = '';
   let updatedState;
@@ -351,8 +337,7 @@ readData.onclick = async () => {
       row.insertCell().textContent = name;
       row.insertCell().textContent = player.playCount == null ? '—' : number.format(player.playCount);
       row.insertCell().textContent = number.format(score);
-      addEditableCell(row, player, 'phone');
-      addEditableCell(row, player, 'note');
+      addNoteCell(row, player);
       return { row, nameCell, realName: realName || '' };
     });
     dataSearch.hidden = false;
@@ -364,37 +349,27 @@ readData.onclick = async () => {
     readData.disabled = !state;
   }
 };
-function cellText(player, field) {
-  return (field === 'phone' ? formatAdminPhone(player.phone) : player.note) || '—';
-}
-
-function addEditableCell(row, player, field) {
+function addNoteCell(row, player) {
   const cell = row.insertCell();
   const trigger = document.createElement('button');
-  const label = player.name + '的' + (field === 'phone' ? '手機號碼' : '備註');
+  const label = player.name + '的備註';
   trigger.type = 'button';
   trigger.className = 'cell-value';
-  trigger.textContent = cellText(player, field);
+  trigger.textContent = player.note || '—';
   trigger.setAttribute('aria-label', '編輯' + label);
   trigger.setAttribute('aria-haspopup', 'dialog');
   trigger.title = trigger.textContent;
   trigger.onclick = () => {
     if (editing) return;
-    const isPhone = field === 'phone';
-    const input = isPhone ? editNumber : $('edit-note');
-    editing = {player, field, input, trigger};
+    editing = { player, trigger };
     $('edit-error').textContent = '';
-    editNumber.setCustomValidity('');
-    editNumber.disabled = $('phone-controls').hidden = !isPhone;
-    $('edit-note').disabled = $('edit-note').hidden = isPhone;
-    editNumber.required = isPhone && Boolean(player.phone);
-    input.setAttribute('aria-label', label);
-    input.value = isPhone ? phoneSuffix(player.phone || '') : player.note || '';
+    editNote.setAttribute('aria-label', label);
+    editNote.value = player.note || '';
     $('edit-caption').textContent = label;
     editorDialog.showModal();
     positionEditor();
     readData.disabled = previousPage.disabled = nextPage.disabled = true;
-    input.focus({preventScroll:true});
+    editNote.focus({ preventScroll: true });
   };
   cell.append(trigger);
 }
@@ -424,22 +399,14 @@ editorDialog.oncancel = event => {
   if (!$('edit-cancel').disabled) closeCell();
 };
 
-function draftValue() {
-  const {field,input} = editing;
-  if (field === 'note') return input.value.trim();
-  const suffix = input.value.replaceAll('-', '');
-  return suffix ? '09' + suffix : '';
-}
-
 function closeCell(restoreFocus = true) {
-  const { trigger, player, field } = editing;
+  const { trigger, player } = editing;
   editorDialog.close();
   editing = undefined;
-  contactCheck.reset();
-  editNumber.value = $('edit-note').value = $('edit-error').textContent = '';
+  editNote.value = $('edit-error').textContent = '';
   $('edit-save').disabled = $('edit-cancel').disabled = false;
-  editNumber.readOnly = $('edit-note').readOnly = false;
-  trigger.textContent = cellText(player, field);
+  editNote.readOnly = false;
+  trigger.textContent = player.note || '—';
   trigger.title = trigger.textContent;
   readData.disabled = !state || readingData;
   previousPage.disabled = page === 0;
@@ -458,33 +425,26 @@ editor.onsubmit = async event => {
   event.preventDefault();
   if (!editing || $('edit-save').disabled) return;
   const draft = editing;
-  const {player,field,input} = draft;
-  const value = draftValue();
-  if (value === (player[field] || '')) { closeCell(); return; }
+  const { player } = draft;
+  const note = editNote.value.trim();
+  if (note === (player.note || '')) { closeCell(); return; }
   $('edit-error').textContent = '';
-  $('edit-save').disabled = $('edit-cancel').disabled = input.readOnly = true;
+  $('edit-save').disabled = $('edit-cancel').disabled = editNote.readOnly = true;
   try {
-    if (field === 'phone') {
-      const result = await contactCheck.schedule(true);
-      if (editing !== draft || result?.error) return;
-    }
     const response = await fetch('/api/admin/player', { method: 'POST',
       headers: { 'Content-Type': 'application/json', ...await adminHeaders() },
-      body: JSON.stringify({playerId:player.playerId, revision:player.revision, [field]:value}), signal: AbortSignal.timeout(8000) });
+      body: JSON.stringify({ playerId: player.playerId, revision: player.revision, note }), signal: AbortSignal.timeout(8000) });
     if (response.status === 403) { showUnavailable('請重新登入後再編輯。'); return; }
     const result = await response.json();
     if (!response.ok) throw Error(result.error || '無法儲存，請再試一次。');
     if (editing !== draft) return;
-    player[field] = value;
+    player.note = note;
     player.revision++;
     closeCell();
   } catch (err) {
-    if (editing === draft) {
-      if (err.message === phoneConflict) { contactCheck.reset(); showNumber(err.message, true); }
-      else $('edit-error').textContent = err.message;
-    }
+    if (editing === draft) $('edit-error').textContent = err.message;
   } finally {
-    if (editing === draft) $('edit-save').disabled = $('edit-cancel').disabled = input.readOnly = false;
+    if (editing === draft) $('edit-save').disabled = $('edit-cancel').disabled = editNote.readOnly = false;
   }
 };
 $('retry-login').onclick = () => cloudAdmin && !cloudLogin ? location.reload() : refresh();
@@ -492,6 +452,9 @@ refreshStatus.onclick = cloudAdmin && !cloudLogin ? () => location.reload() : re
 toggle.onclick = () => change(!state.passwordVersion ? 'password' : state.session && !state.closing ? 'close' : 'open');
 generate.onclick = () => change('password');
 release.onclick = () => releaseDialog.showModal();
+purgeContacts.onclick = () => purgeDialog.showModal();
+$('legacy-contacts-cancel').onclick = () => purgeDialog.close();
+$('legacy-contacts-ok').onclick = () => { purgeDialog.close(); void change('purge-legacy-phones'); };
 document.querySelector('#release-cancel').onclick = () => releaseDialog.close();
 document.querySelector('#release-ok').onclick = () => { releaseDialog.close(); void change('release'); };
 for (const button of dialog.querySelectorAll('[data-action]')) button.onclick = () => change(button.dataset.action);
