@@ -4,9 +4,11 @@ import { createLobbyRankings } from '../ranking/lobby-rankings.js';
 import { registerPlayer, readBoard, hasPendingBoard, checkPlayerField, discardDraft } from '../activity/device-play.js';
 import { awardRequired, cleanAwardName } from '../shared/award-name.js';
 import { fieldCheck, showField } from '../shared/field-feedback.js';
+import { playLimitReminder } from '../shared/play-limit.js';
 
 const playerDialog = document.getElementById('player-dialog');
 const playerPreview = document.getElementById('player-preview');
+const activityError = document.getElementById('activity-error');
 const loginHint = document.getElementById('login-hint');
 const nameTitle = document.getElementById('name-step-title');
 const name = document.getElementById('player-name');
@@ -197,7 +199,7 @@ name.form.addEventListener('submit', async event => {
       cancel.textContent = '上一步';
       nameTitle.textContent = '確認新暱稱';
       setLoginHint(result.offline ? '這台電腦找不到這個暱稱。新暱稱登記後就不能改了。' : '找不到這個暱稱。新暱稱登記後就不能改了。');
-      submit.textContent = onPlayerConfirmed ? '開始遊戲' : '完成';
+      submit.textContent = Object.hasOwn(result, 'playLimit') ? '完成登記' : onPlayerConfirmed ? '開始遊戲' : '完成';
       award.focus({ preventScroll: true });
       return;
     }
@@ -205,9 +207,11 @@ name.form.addEventListener('submit', async event => {
     renderPlayerPreview();
     lobbyRankings.show(result.rankings);
     const startGame = onPlayerConfirmed;
+    const needsTopUp = result.playLimit !== undefined && result.usedPlays >= result.playLimit;
     playerDialog.close();
     clearLoginDraft();
-    startGame?.();
+    activityError.textContent = needsTopUp ? playLimitReminder : '';
+    if (!needsTopUp) startGame?.();
   } catch (error) {
     if (lookup === request && playerDialog.open) {
       if (creating && error.message.includes('姓名')) { awardCheck.reset(); awardCheck.show(error.message, true); }

@@ -70,7 +70,7 @@
             <col class="rank"><col class="real-name"><col class="nickname"><col class="play-count">
             <col class="score"><col class="note">
           </colgroup>
-          <thead><tr><th scope="col">名次</th><th scope="col">真實姓名</th><th scope="col">暱稱</th><th scope="col">遊玩次數</th><th scope="col">累計分數</th><th scope="col">備註</th></tr></thead>
+          <thead><tr><th scope="col">名次</th><th scope="col">真實姓名</th><th scope="col">暱稱</th><th scope="col" title="已用局數／遊玩上限">遊玩次數</th><th scope="col">累計分數</th><th scope="col">備註</th></tr></thead>
           <tbody></tbody>
         </table>
       </div>
@@ -84,6 +84,7 @@
       <form id="player-editor">
         <h2 id="edit-caption"></h2>
         <textarea id="edit-note" maxlength="200" rows="2"></textarea>
+        <label id="edit-plays-field" hidden>新增局數 <input id="edit-plays" type="number" min="1" step="1" required disabled /></label>
         <p id="edit-error" role="alert"></p>
         <div class="activity-actions"><button id="edit-save" type="submit">儲存</button><button type="button" id="edit-cancel">取消</button></div>
       </form>

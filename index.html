@@ -101,7 +101,7 @@
           </div>
         </section>
       </main>
-      <footer class="lobby-version" lang="en">ver 1.0.5</footer>
+      <footer class="lobby-version" lang="en">ver 1.0.6</footer>
       <dialog class="lobby-login-dialog" id="player-dialog" aria-labelledby="player-dialog-title">
         <form method="dialog" class="lobby-login-form">
           <h2 id="player-dialog-title">
@@ -172,6 +172,7 @@
             <div class="launch-countdown" id="launch-countdown" aria-hidden="true" hidden>
               <canvas id="countdown-pixels" width="7" height="9"></canvas>
             </div>
+            <p class="launch-status" id="launch-status" role="status" hidden>等網路恢復，就能確認次數並發球。</p>
             <div class="overlay" id="overlay">
               <div class="overlay-content">
                 <h2 id="message"></h2>
@@ -189,6 +190,7 @@
         </div>
 
         <footer class="game-deck">
+          <p class="game-player" id="game-player" dir="auto" hidden></p>
           <div class="organization deck-brand">
             <img class="organization-logo" src="./assets/organizations/dongshi-giraffe.webp" alt="" width="40" height="40" />
             <span>東勢長頸鹿美語</span>

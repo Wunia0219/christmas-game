@@ -1,4 +1,4 @@
-import { rankSortedPlayers, unrankedSettlement } from '../ranking/leaderboard.js';
+import { playerStanding, rankSortedPlayers } from '../ranking/leaderboard.js';
 
 const prefix = 'ds-xmas:outbox:';
 const keyFor = r => prefix + r.session + ':' + r.bindingId + ':' + r.id;
@@ -37,15 +37,13 @@ export async function drain(records, send, accepted, rejected) {
 
 // 同分時保留順序，新達分的玩家排在最後。
 export function project(board, { name, score }) {
+  const previous = playerStanding(board, name);
+  if (score === 0) {
+    const rankings = board.map(row => ({ ...row, current: row.label === name }));
+    return { previous, current: previous, score, rankings, provisional: true };
+  }
   const others = board.filter(row => row.label !== name).map(row => ({ ...row, current: false }));
-  const existing = board.find(row => row.label === name);
-  if (!existing && score === 0) return { ...unrankedSettlement(others, name), provisional: true };
-  const before = existing ? board : rankSortedPlayers([...others, { label: name, score: 0 }]);
-  const pos = before.findIndex(row => row.label === name);
-  const previous = { ...before[pos], current: true, position: pos + 1 };
   const next = { label: name, score: previous.score + score, current: true };
-  const rankings = score ? rankSortedPlayers([...others, next].sort((a,b) => b.score - a.score)) :
-    before.map(row => ({ ...row, current: row.label === name }));
-  const index = rankings.findIndex(row => row.current);
-  return { previous, score, current: { ...rankings[index], position: index + 1 }, rankings, provisional: true };
+  const rankings = rankSortedPlayers([...others, next].sort((a, b) => b.score - a.score));
+  return { previous, score, current: playerStanding(rankings, name), rankings, provisional: true };
 }

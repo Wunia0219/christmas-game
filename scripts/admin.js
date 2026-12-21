@@ -28,6 +28,8 @@ const $ = id => document.querySelector('#' + id);
 const editor = $('player-editor');
 const editorDialog = $('editor-home');
 const editNote = $('edit-note');
+const editPlays = $('edit-plays');
+const editPlaysField = $('edit-plays-field');
 const overview = document.querySelector('.admin-overview');
 const purgeContacts = $('purge-legacy-contacts');
 const purgeDialog = $('legacy-contacts-confirm');
@@ -327,17 +329,18 @@ readData.onclick = async () => {
     if (access !== dataAccessRevision) return;
     const assigned = players.reduce((sum, player) => sum + (player.playCount ?? 0), 0);
     const unattributedPlays = result.unattributedPlays ?? Math.max(0, totalPlays - assigned);
-    dataSummary = `玩家 ${number.format(players.length)} 人，名單合計遊玩 ${number.format(assigned)} 次。`
+    dataSummary = `玩家 ${number.format(players.length)} 人，名單合計 ${number.format(assigned)} 個計分局。`
       + (unattributedPlays ? `另有 ${number.format(unattributedPlays)} 次舊紀錄無法對應玩家，歷來共 ${number.format(totalPlays)} 次。` : '');
     playerRows = players.map(player => {
       const { rank, realName, name, score } = player;
       const row = document.createElement('tr');
-      row.insertCell().textContent = rank;
+      row.insertCell().textContent = rank ?? '—';
       const nameCell = row.insertCell();
       row.insertCell().textContent = name;
-      row.insertCell().textContent = player.playCount == null ? '—' : number.format(player.playCount);
+      if (player.playLimit === undefined) row.insertCell().textContent = player.playCount == null ? '—' : number.format(player.playCount);
+      else addEditableCell(row, player, 'plays');
       row.insertCell().textContent = number.format(score);
-      addNoteCell(row, player);
+      addEditableCell(row, player, 'note');
       return { row, nameCell, realName: realName || '' };
     });
     dataSearch.hidden = false;
@@ -349,32 +352,41 @@ readData.onclick = async () => {
     readData.disabled = !state;
   }
 };
-function addNoteCell(row, player) {
+const countPair = player => [player.usedPlays, player.playLimit].map(count => String(count).padStart(2, '0')).join('／');
+
+function addEditableCell(row, player, field) {
   const cell = row.insertCell();
   const trigger = document.createElement('button');
-  const label = player.name + '的備註';
+  const adding = field === 'plays';
+  const label = player.name + (adding ? '的遊玩次數' : '的備註');
   trigger.type = 'button';
-  trigger.className = 'cell-value';
-  trigger.textContent = player.note || '—';
-  trigger.setAttribute('aria-label', '編輯' + label);
+  trigger.className = adding ? 'cell-value play-count-value' : 'cell-value';
+  function updateTrigger() {
+    trigger.textContent = adding ? countPair(player) : player.note || '—';
+    trigger.title = adding ? '已用／上限 ' + trigger.textContent : trigger.textContent;
+    trigger.setAttribute('aria-label', adding ? '加值' + label + '，已用／上限 ' + trigger.textContent : '編輯' + label);
+  }
+  updateTrigger();
   trigger.setAttribute('aria-haspopup', 'dialog');
-  trigger.title = trigger.textContent;
   trigger.onclick = () => {
     if (editing) return;
-    editing = { player, trigger };
+    editing = { player, trigger, field, updateTrigger };
     $('edit-error').textContent = '';
-    editNote.setAttribute('aria-label', label);
+    editNote.hidden = editNote.disabled = adding;
+    editPlaysField.hidden = editPlays.disabled = !adding;
     editNote.value = player.note || '';
-    $('edit-caption').textContent = label;
+    editNote.setAttribute('aria-label', label);
+    editPlays.value = '1';
+    $('edit-caption').textContent = adding ? label + ' ' + countPair(player) : label;
+    $('edit-save').textContent = adding ? '加值' : '儲存';
     editorDialog.showModal();
     positionEditor();
     readData.disabled = previousPage.disabled = nextPage.disabled = true;
-    editNote.focus({ preventScroll: true });
+    (adding ? editPlays : editNote).focus({ preventScroll: true });
   };
   cell.append(trigger);
 }
 
-// The dialog is in the browser's top layer, so it never changes the table dimensions.
 function positionEditor() {
   if (!editing || !editorDialog.open) return;
   const anchor = editing.trigger.getBoundingClientRect();
@@ -399,15 +411,17 @@ editorDialog.oncancel = event => {
   if (!$('edit-cancel').disabled) closeCell();
 };
 
+function setEditorBusy(saving) {
+  $('edit-save').disabled = $('edit-cancel').disabled = editNote.readOnly = editPlays.readOnly = saving;
+}
+
 function closeCell(restoreFocus = true) {
-  const { trigger, player } = editing;
+  const { trigger, updateTrigger } = editing;
   editorDialog.close();
   editing = undefined;
   editNote.value = $('edit-error').textContent = '';
-  $('edit-save').disabled = $('edit-cancel').disabled = false;
-  editNote.readOnly = false;
-  trigger.textContent = player.note || '—';
-  trigger.title = trigger.textContent;
+  setEditorBusy(false);
+  updateTrigger();
   readData.disabled = !state || readingData;
   previousPage.disabled = page === 0;
   nextPage.disabled = page + 1 >= pages.length;
@@ -425,26 +439,34 @@ editor.onsubmit = async event => {
   event.preventDefault();
   if (!editing || $('edit-save').disabled) return;
   const draft = editing;
-  const { player } = draft;
+  const { player, field } = draft;
+  const adding = field === 'plays';
   const note = editNote.value.trim();
-  if (note === (player.note || '')) { closeCell(); return; }
+  if (!adding && note === (player.note || '')) { closeCell(); return; }
+  const change = adding ? { action: 'add-plays', expectedLimit: player.playLimit, amount: editPlays.valueAsNumber }
+    : { revision: player.revision, note };
   $('edit-error').textContent = '';
-  $('edit-save').disabled = $('edit-cancel').disabled = editNote.readOnly = true;
+  setEditorBusy(true);
   try {
     const response = await fetch('/api/admin/player', { method: 'POST',
       headers: { 'Content-Type': 'application/json', ...await adminHeaders() },
-      body: JSON.stringify({ playerId: player.playerId, revision: player.revision, note }), signal: AbortSignal.timeout(8000) });
+      body: JSON.stringify({ playerId: player.playerId, ...change }), signal: AbortSignal.timeout(8000) });
     if (response.status === 403) { showUnavailable('請重新登入後再編輯。'); return; }
     const result = await response.json();
     if (!response.ok) throw Error(result.error || '無法儲存，請再試一次。');
     if (editing !== draft) return;
-    player.note = note;
-    player.revision++;
+    if (adding) {
+      player.usedPlays = result.usedPlays;
+      player.playLimit = result.playLimit;
+    } else {
+      player.note = note;
+      player.revision++;
+    }
     closeCell();
   } catch (err) {
     if (editing === draft) $('edit-error').textContent = err.message;
   } finally {
-    if (editing === draft) $('edit-save').disabled = $('edit-cancel').disabled = editNote.readOnly = false;
+    if (editing === draft) setEditorBusy(false);
   }
 };
 $('retry-login').onclick = () => cloudAdmin && !cloudLogin ? location.reload() : refresh();

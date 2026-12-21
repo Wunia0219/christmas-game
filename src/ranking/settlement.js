@@ -134,7 +134,7 @@ function drawSettlementBoard(ctx, result, standings, phase, elapsed, reduced) {
   const { previous, current, score } = result;
   const { from, to, rows, direction, cardOffset, tied } = standings;
   const positionChange = from - to;
-  const rankChange = previous.rank - current.rank;
+  const rankChange = previous.rank === null || current.rank === null ? 0 : previous.rank - current.rank;
   drawBoard(ctx);
   const t = reduced ? settlementDuration : elapsed;
   const entrance = smooth(progress(t, 0, 310));

@@ -98,7 +98,7 @@ function burstShield(sparks, brick) {
   }
 }
 
-export async function initGame({ onRunEnd }) {
+export async function initGame({ onRunEnd, onFirstLaunch }) {
   const app = new Application();
   await app.init({
     width: WIDTH,
@@ -146,6 +146,7 @@ export async function initGame({ onRunEnd }) {
   let displayedAward;
   let finishPresentation;
   let reportedRunEnd = false;
+  let firstLaunchApproval;
   const game = new Game((event, payload, spawnedBalls) => {
     if (event === 'launch') {
       phaseStartedAt = performance.now();
@@ -414,7 +415,7 @@ export async function initGame({ onRunEnd }) {
       onRunEnd({ phase: game.phase, score: game.score, presentationReady });
     }
     const phase = lifeLoss ? 'life-loss' : game.phase;
-    const launchNumber = phase === 'countdown' ? Math.ceil(game.launchIn) : 0;
+    const launchNumber = phase === 'countdown' ? Math.max(1, Math.ceil(game.launchIn)) : 0;
     if (displayedLaunchNumber !== launchNumber) {
       displayedLaunchNumber = launchNumber;
       if (launchNumber) {
@@ -640,10 +641,18 @@ export async function initGame({ onRunEnd }) {
         }
       }
     } else {
+      const checkingFirstLaunch = onFirstLaunch && game.phase === 'countdown' && !game.hasLaunchedRun && firstLaunchApproval !== true;
       game.update(seconds, {
-        direction, pointerX: pointer.target, touch: pointer.touch,
+        direction, pointerX: pointer.target, touch: pointer.touch, canLaunch: !checkingFirstLaunch,
         elapsedSeconds: game.phase === 'countdown' ? visibleSeconds : elapsedSeconds,
       });
+      if (checkingFirstLaunch && game.launchIn === 0 && firstLaunchApproval === undefined) {
+        const approval = onFirstLaunch();
+        firstLaunchApproval = approval;
+        void approval.then(approved => {
+          if (firstLaunchApproval === approval && approved) firstLaunchApproval = true;
+        });
+      }
       pointer.finishFrame();
     }
     syncHud();
@@ -711,6 +720,7 @@ export async function initGame({ onRunEnd }) {
   return {
     pauseRendering() { app.stop(); },
     setActive(active) {
+      firstLaunchApproval = undefined;
       clearMovement();
       finishEndPresentation();
       if (!active) {

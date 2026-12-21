@@ -110,7 +110,7 @@
   --rank-width: max(3ch, 2ic);
   --real-name-width: 4ic;
   --nickname-width: 8ic;
-  --play-count-width: max(3ch, 4ic);
+  --play-count-width: max(7ch, 4ic);
   --score-width: max(9ch, 4ic);
   --note-width: clamp(10ic, 17cqw, 12ic);
   --content-width: calc(var(--rank-width) + var(--real-name-width) + var(--nickname-width) + var(--play-count-width) + var(--score-width) + var(--note-width));
@@ -193,8 +193,12 @@
 .activity-card:has(.admin-overview[hidden]):has(.admin-data:not([hidden])) { grid-template-rows: auto auto minmax(0, 1fr); grid-template-areas: "heading" "recent" "data"; }
 #edit-error:empty { display: none; }
 .admin-data-table td:has(.cell-value) { padding: 0; }
-.admin-data-table .cell-value { width: 100%; min-height: 42px; text-align: start; background: transparent; color: inherit; border: 0; padding-block: 6px; padding-inline: var(--padding-start) var(--padding-end); font-weight: normal; cursor: text; }
-.admin-data-table .cell-value { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: inherit; }
+.admin-data-table .cell-value {
+  display: block; width: 100%; min-height: 42px; padding-block: 6px; padding-inline: var(--padding-start) var(--padding-end);
+  background: transparent; color: inherit; border: 0; font-weight: normal; font-variant-numeric: inherit; cursor: text;
+  text-align: start; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.admin-data-table .play-count-value { cursor: pointer; text-decoration: underline; text-underline-offset: .2em; }
 .admin-data-table .cell-value:is(:hover, :focus-visible) { background: #223a50; outline: 1px solid #a69678; outline-offset: -2px; }
 #editor-home {
   position: fixed; inset: auto; margin: 0; width: 19rem; padding: 14px;
@@ -204,6 +208,7 @@
 #player-editor { display: grid; gap: 8px; }
 #player-editor h2 { margin: 0; font-size: 1rem; overflow-wrap: anywhere; }
 #player-editor textarea { width: 100%; min-width: 0; resize: none; padding: 8px; font: inherit; }
+#edit-plays { width: 6ch; margin-inline-start: .5em; padding: 6px; font: inherit; font-variant-numeric: tabular-nums; }
 #player-editor p { margin: 0; }
 #player-editor .activity-actions { margin: 0; gap: 8px; justify-content: flex-end; }
 #player-editor .activity-actions button { min-height: 38px; padding: 5px 14px; }

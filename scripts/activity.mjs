@@ -1,16 +1,21 @@
 import { createHash, createHmac, randomBytes, randomInt, randomUUID, timingSafeEqual } from 'node:crypto';
-import { addPlayerScore, rankPlayers, unrankedSettlement } from '../src/ranking/leaderboard.js';
+import { addPlayerScore, playerStanding, rankPlayers, unrankedSettlement } from '../src/ranking/leaderboard.js';
 import { isProfileId, playerDirectory } from './player-directory.mjs';
 import { playerNameKey } from '../src/shared/player-name.js';
 import { cleanAwardName } from '../src/shared/award-name.js';
+import { playLimitReminder } from '../src/shared/play-limit.js';
 const activeMs = 90_000;
 const recoveryMs = 30 * 60_000;
+const runId = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+const usedPlays = player => player.usedPlays ?? player.playCount ?? 0;
+const playLimit = player => player.playLimit ?? usedPlays(player);
+const quotaView = player => ({ usedPlays: usedPlays(player), playLimit: playLimit(player) });
 export const recentLimit = 5;
 export const recentNameScope = 'recent-play:name:v1';
 
 // 本機服務持有活動狀態，Worker 則從 Firestore 快照重建。
 export function createActivity(now = Date.now, control = {}, hashPassword = (value) => createHash('sha256').update(value).digest(),
-  { game = {}, environment = 'test', contactStorage, onRecent } = {}) {
+  { game = {}, environment = 'test', contactStorage, onRecent, enforcePlayLimits = false } = {}) {
   const players = new Map(game.players);
   const runs = new Map(game.runs);
   let session = control.session ?? null;
@@ -73,7 +78,8 @@ export function createActivity(now = Date.now, control = {}, hashPassword = (val
     let count = 0;
     const time = now();
     for (const [id, run] of runs) {
-      if (!run.deviceQueue && (run.recoverUntil ?? run.expires) <= time) {
+      const reservationExpired = run.quota === 'reserved' && run.expires <= time;
+      if (reservationExpired || (!run.deviceQueue && (run.recoverUntil ?? run.expires) <= time)) {
         runs.delete(id); gameChanged = true;
       } else if (run.expires > time && !run.result) count++;
     }
@@ -81,8 +87,12 @@ export function createActivity(now = Date.now, control = {}, hashPassword = (val
     return count;
   }
 
+  function ranked() {
+    return rankPlayers([...players.values()].filter(player => !player.pendingFirstScore));
+  }
+
   function rankings(phone) {
-    return rankPlayers(players.values()).map((row) => ({
+    return ranked().map((row) => ({
       label: row.label, score: row.score, rank: row.rank, current: Boolean(phone && phone === row.phone),
     }));
   }
@@ -91,14 +101,49 @@ export function createActivity(now = Date.now, control = {}, hashPassword = (val
 
   function databaseView() {
     const assigned = [...players.values()].reduce((sum, p) => sum + (p.playCount || 0), 0);
+    const rows = ranked().concat([...players.values()].filter(player => player.pendingFirstScore)
+      .map(({ phone, name, score }) => ({ phone, label: name, score, rank: null })));
     return {
       environment,
       totalPlays: plays,
       ...(plays > assigned ? { unattributedPlays: plays - assigned } : {}),
-      players: rankPlayers(players.values()).map(({ label, rank, score, phone: id }) => {
-        return { playerId: id, name: label, rank, score, playCount: players.get(id).playCount || 0, ...directory.details(players.get(id)) };
+      players: rows.map(({ label, rank, score, phone: id }) => {
+        const player = players.get(id);
+        return { playerId: id, name: label, rank, score, playCount: player.playCount || 0, ...directory.details(player),
+          ...(enforcePlayLimits && quotaView(player)) };
       }),
     };
+  }
+
+  function addPlays({ playerId, expectedLimit, amount }) {
+    const player = players.get(playerId);
+    if (!player) return [404, { error: '找不到這位玩家。' }];
+    const limit = playLimit(player);
+    if (!Number.isSafeInteger(amount) || amount < 1 || !Number.isSafeInteger(limit + amount))
+      return [400, { error: '請輸入要新增的正整數局數。' }];
+    if (expectedLimit !== limit) return [409, { error: '上限已更新，請重新查閱玩家資料後再加值。' }];
+    player.playLimit = limit + amount;
+    gameChanged = true;
+    return [200, quotaView(player)];
+  }
+
+  function reservePlay(player, id) {
+    const existing = runs.get(id);
+    if (existing) {
+      if (existing.phone !== player.phone || existing.quota !== 'reserved')
+        return [409, { error: '這一局已使用，請重新開始。' }];
+    } else {
+      const reserved = [...runs.values()].filter(run => run.phone === player.phone && run.quota === 'reserved').length;
+      if (usedPlays(player) + reserved >= playLimit(player)) return [409, { error: playLimitReminder }];
+      runs.set(id, { phone: player.phone, deviceQueue: true, quota: 'reserved', expires: now() + activeMs });
+      gameChanged = true;
+    }
+    return [201, { id, totalPlays: plays, requiresLaunch: true }];
+  }
+
+  function settlementResponse(run, rows) {
+    const result = run.phone ? run.result : unrankedSettlement(rows);
+    return [200, { ...result, rankings: rows, ...(run.deviceQueue && { totalPlays: plays }), activityClosed: !session }];
   }
 
   function handle(path, method, data = {}, expectedSession, device = null) {
@@ -106,7 +151,10 @@ export function createActivity(now = Date.now, control = {}, hashPassword = (val
       return method === 'GET' ? [200, databaseView()] : [405, { error: '此功能僅供查閱。' }];
     }
     if (path === '/api/admin/check-phone') return [404, { error: '找不到此功能' }];
-    if (path === '/api/admin/player') return method === 'POST' ? directory.edit(data) : [405, { error:'不支援的操作' }];
+    if (path === '/api/admin/player') {
+      if (method !== 'POST') return [405, { error:'不支援的操作' }];
+      return enforcePlayLimits && data.action === 'add-plays' ? addPlays(data) : directory.edit(data);
+    }
     const active = activeCount();
     const status = () => ({ session, closing });
     const authorized = Boolean(binding && binding.device === device);
@@ -115,6 +163,7 @@ export function createActivity(now = Date.now, control = {}, hashPassword = (val
     if (path === '/api/status' && method === 'GET') {
       return [200, { ...status(), ...(recoverySession && authorized ? { recoverySession } : {}),
         ...(authorized && (session || recoverySession) ? { bindingId: binding.id } : {}),
+        ...(enforcePlayLimits && { playLimits: true }),
         bound: Boolean(session && binding), authorized: Boolean(session && authorized) }];
     }
     if (path === '/api/admin' && method === 'GET') return [200, admin()];
@@ -175,14 +224,21 @@ export function createActivity(now = Date.now, control = {}, hashPassword = (val
       if (Object.hasOwn(data, 'phone')) return [400, { error: '請重新整理，再使用暱稱登入。' }];
       const start = path === '/api/start';
       const deviceQueue = data.bindingId === binding.id;
+      const { startId } = data;
+      if (enforcePlayLimits && start && (!deviceQueue || typeof startId !== 'string' || !runId.test(startId)))
+        return [409, { error: '請重新整理遊戲，再開新的一局。' }];
       let identity;
-      if (start && deviceQueue && isProfileId(data.profileId)) {
-        // Keep only a random ticket for the active run. The device sends the profile at settlement.
+      if (!enforcePlayLimits && start && deviceQueue && isProfileId(data.profileId)) {
+        // 舊版延後建檔的場次在結算時才傳入玩家資料。
         identity = { profileId: data.profileId };
       } else {
-        const [code, player] = directory.register(data, { start, preview: data.defer === true });
-        if (code !== 200 || !player.phone) return [code, player];
-        if (!start) return [200, { name: player.name, rankings: rankings(player.phone) }];
+        const [code, player] = directory.register(data, { start, preview: !enforcePlayLimits && data.defer === true,
+          pendingFirstScore: enforcePlayLimits });
+        if (code !== 200 || !player.phone) return [code, player.needsRealName && enforcePlayLimits
+          ? { ...player, playLimit: 0 } : player];
+        if (!start) return [200, { name: player.name, rankings: rankings(player.phone),
+          ...(enforcePlayLimits && quotaView(player)) }];
+        if (enforcePlayLimits) return reservePlay(player, startId);
         identity = { phone: player.phone };
       }
       const id = randomUUID();
@@ -213,7 +269,7 @@ export function createActivity(now = Date.now, control = {}, hashPassword = (val
         }
       }
       if (!queued) {
-        if (!/^offline-[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(data.id))
+        if (enforcePlayLimits || !data.id.startsWith('offline-') || !runId.test(data.id.slice(8)))
           return [410, { error: '這一局不計分。' }];
         const [code, player] = directory.register(data, { offline: true, score: data.score, preview: data.score === 0 });
         if (code !== 200 || (!player.pending && !player.phone)) return [400, {error:player.error || '找不到這位玩家。'}];
@@ -226,11 +282,7 @@ export function createActivity(now = Date.now, control = {}, hashPassword = (val
     }
     const run = runs.get(data.id);
     if (!run) return [410, { error: '這一局已結束，請回到大廳。' }];
-    if (path === '/api/settle' && run.result) {
-      const rows = rankings(run.phone);
-      const result = run.phone ? run.result : unrankedSettlement(rows);
-      return [200, { ...result, rankings: rows, ...(run.deviceQueue ? { totalPlays: plays } : {}), activityClosed: !session }];
-    }
+    if (path === '/api/settle' && run.result) return settlementResponse(run, rankings(run.phone));
     if (run.result && (path === '/api/heartbeat' || path === '/api/launch')) return [200, {}];
     if (run.result) return [410, { error: '這一局已經結算了。' }];
     if (path === '/api/heartbeat') {
@@ -238,35 +290,45 @@ export function createActivity(now = Date.now, control = {}, hashPassword = (val
       run.expires = now() + activeMs;
       run.recoverUntil = now() + recoveryMs;
     } else if (path === '/api/launch') {
-      // 相容仍在使用的舊玩家頁；發球不代表成績已入帳。
+      if (run.quota === 'reserved') {
+        const player = players.get(run.phone);
+        if (!player || usedPlays(player) >= playLimit(player)) return [409, { error: playLimitReminder }];
+        player.usedPlays = usedPlays(player) + 1;
+        run.quota = 'used';
+        run.expires = now() + activeMs;
+        gameChanged = true;
+      }
       return [200, {}];
     } else if (path === '/api/leave') {
       gameChanged = true;
       runs.delete(data.id);
       activeCount();
     } else if (path === '/api/settle') {
+      if (run.quota === 'reserved') return [409, { error: '這一局尚未發球，無法送出成績。' }];
       if (!Number.isSafeInteger(data.score) || data.score < 0) return [400, { error: '這一局的分數有誤，請找工作人員。' }];
       if (!run.phone) return [400, { error: '找不到這一局的玩家資料。' }];
       const player = players.get(run.phone);
       if (!Number.isSafeInteger(player.score + data.score)) return [400, { error: '累計分數超出上限，請找工作人員。' }];
-      const before = rankings(run.phone);
-      const previousIndex = before.findIndex((row) => row.current);
-      const previous = { ...before[previousIndex], position: previousIndex + 1 };
+      const previous = playerStanding(rankings(run.phone), player.name);
       gameChanged = true;
       addPlayerScore(player, data.score, players.values());
       // 舊版本發過球的場次已經計入歷史總數。
       if (data.score > 0 && !run.launched) {
+        if (enforcePlayLimits && !run.quota && player.playLimit !== undefined) {
+          player.playLimit++;
+          player.usedPlays = usedPlays(player) + 1;
+        }
         player.playCount = (player.playCount || 0) + 1;
         plays++;
       }
+      if (data.score > 0) delete player.pendingFirstScore;
       const rows = rankings(run.phone);
-      const currentIndex = rows.findIndex((row) => row.current);
-      const current = { ...rows[currentIndex], position: currentIndex + 1 };
+      const current = playerStanding(rows, player.name);
       run.result = { previous, current, score: data.score };
       run.recoverUntil = now() + recoveryMs;
       recordCompletion(player, data, expectedSession);
       activeCount();
-      return [200, { ...run.result, rankings: rows, ...(run.deviceQueue ? { totalPlays: plays } : {}), activityClosed: !session }];
+      return settlementResponse(run, rows);
     } else return [404, { error: '找不到此功能' }];
     return [200, {}];
   }

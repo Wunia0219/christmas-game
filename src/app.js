@@ -12,6 +12,7 @@ const root = document.documentElement;
 const theme = document.querySelector('meta[name="theme-color"]');
 const lobby = document.getElementById('lobby-view');
 const gameView = document.getElementById('game-view');
+const gamePlayer = document.getElementById('game-player');
 const headerDeer = createHeaderDeer(document.getElementById('header-deer'));
 const field = document.getElementById('field');
 const enterGame = document.getElementById('enter-game');
@@ -20,6 +21,7 @@ const editPlayer = document.getElementById('edit-player');
 const lobbyAnnouncement = document.getElementById('lobby-announcement');
 const lobbyPath = new URL('./', enterGame.href).pathname;
 const gameAnnouncement = document.getElementById('announcement');
+const launchStatus = document.getElementById('launch-status');
 const gamePath = new URL(enterGame.href).pathname;
 const lobbyVolume = 0.28;
 const gameMusic = './assets/music/8-ringing_of_bells.mp3';
@@ -51,6 +53,8 @@ function leaveRun() {
   if (retry.open) retry.close();
   clearInterval(activeRun.heartbeat);
   activeRun.settlement?.abort();
+  activeRun.launch?.abort();
+  launchStatus.hidden = true;
   if (!activeRun.offline && !activeRun.finished && !activeRun.result) {
     navigator.sendBeacon('/api/leave', JSON.stringify({ id: activeRun.id, session }));
   }
@@ -167,9 +171,37 @@ async function settleRun({ phase, score, presentationReady }) {
   await presentSettlement(run, result, phase, presentationReady, signal);
 }
 
+async function authorizeFirstLaunch() {
+  const run = activeRun;
+  if (!run?.requiresLaunch) return Boolean(run);
+  const controller = new AbortController();
+  run.launch = controller;
+  const { signal } = controller;
+  while (!signal.aborted) {
+    try {
+      await activityRequest('launch', { id: run.id }, {
+        signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]), redirectOnInvalidSession: false,
+      });
+      if (signal.aborted) return false;
+      launchStatus.hidden = true;
+      return true;
+    } catch (error) {
+      if (signal.aborted) return false;
+      if (!retryable(error)) {
+        activityError.textContent = error.message;
+        goToLobby();
+        return false;
+      }
+      launchStatus.hidden = false;
+      await waitToReconnect(1500, signal);
+    }
+  }
+  return false;
+}
+
 function loadGame() {
   gameLoading ??= import('./game/view.js')
-    .then(({ initGame }) => initGame({ onRunEnd: settleRun }))
+    .then(({ initGame }) => initGame({ onRunEnd: settleRun, onFirstLaunch: authorizeFirstLaunch }))
     .then((controller) => {
       gameController = controller;
       if (showingGame && !activeRun?.finished) gameController.setActive(true);
@@ -198,6 +230,8 @@ function showCurrentView({ startingGame = false } = {}) {
   if (switching) clearPlayer();
   lobby.hidden = inGame;
   gameView.hidden = !inGame;
+  gamePlayer.textContent = inGame ? activeRun?.name ?? '' : '';
+  gamePlayer.hidden = !gamePlayer.textContent;
   headerDeer.setActive(inGame);
   root.classList.toggle('lobby-page', !inGame);
   theme.content = inGame ? '#ecdec7' : '#0d2235';
@@ -336,6 +370,5 @@ if (pending) {
   showPending(true);
   void settleRun(pending);
 } else showCurrentView();
-// 在大廳預載，斷線後仍可開局。
 loadGame();
 void syncFinished();

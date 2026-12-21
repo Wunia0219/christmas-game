@@ -346,7 +346,7 @@ export class Game {
     return closest;
   }
 
-  update(seconds, { direction = 0, pointerX, touch = false, elapsedSeconds = seconds } = {}) {
+  update(seconds, { direction = 0, pointerX, touch = false, elapsedSeconds = seconds, canLaunch = true } = {}) {
     if (this.phase !== 'playing') {
       if (this.phase === 'ready' || this.phase === 'countdown' || this.phase === 'serve') {
         while (seconds > 0 && (direction || pointerX !== undefined || this.paddleVelocity)) {
@@ -359,7 +359,7 @@ export class Game {
         this.launchIn = Math.max(0, this.launchIn - elapsedSeconds);
         if (this.launchIn <= CLOCK_EPSILON) {
           this.launchIn = 0;
-          this.launchBall();
+          if (canLaunch) this.launchBall();
         }
       }
       return;

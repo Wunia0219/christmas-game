@@ -11,6 +11,7 @@
   "assets": { "directory": ".cloud-site", "binding": "ASSETS", "run_worker_first": ["/api/*"] },
   "vars": {
     "ACTIVITY_ENVIRONMENT": "test",
+    "PLAY_LIMITS": "enabled",
     "FIREBASE_PROJECT_ID": "ds-xmas",
     "FIREBASE_API_KEY": "AIzaSyDJbHfSeeiA3PKuMtO9R4kmO_J0HGAfTIQ",
     "STAFF_EMAIL": "giraffe.dongshi.hyper@gmail.com",
@@ -22,6 +23,7 @@
       "secrets": { "required": ["FIREBASE_API_KEY", "STORE_EMAIL", "STORE_PASSWORD", "ACTIVITY_SECRET"] },
       "vars": {
         "ACTIVITY_ENVIRONMENT": "production",
+        "PLAY_LIMITS": "enabled",
         "FIREBASE_PROJECT_ID": "ds-xmas",
         "STAFF_EMAIL": "giraffe.dongshi.hyper@gmail.com",
         "ADMIN_EMAIL": "nini900219@gmail.com",
