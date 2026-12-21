@@ -30,6 +30,10 @@ const editorDialog = $('editor-home');
 const editNote = $('edit-note');
 const editPlays = $('edit-plays');
 const editPlaysField = $('edit-plays-field');
+const deduct = $('edit-deduct');
+const editSave = $('edit-save');
+const editCancel = $('edit-cancel');
+const editError = $('edit-error');
 const overview = document.querySelector('.admin-overview');
 const purgeContacts = $('purge-legacy-contacts');
 const purgeDialog = $('legacy-contacts-confirm');
@@ -329,7 +333,7 @@ readData.onclick = async () => {
     if (access !== dataAccessRevision) return;
     const assigned = players.reduce((sum, player) => sum + (player.playCount ?? 0), 0);
     const unattributedPlays = result.unattributedPlays ?? Math.max(0, totalPlays - assigned);
-    dataSummary = `玩家 ${number.format(players.length)} 人，名單合計 ${number.format(assigned)} 個計分局。`
+    dataSummary = `共 ${number.format(players.length)} 位玩家，累計 ${number.format(assigned)} 局有得分。`
       + (unattributedPlays ? `另有 ${number.format(unattributedPlays)} 次舊紀錄無法對應玩家，歷來共 ${number.format(totalPlays)} 次。` : '');
     playerRows = players.map(player => {
       const { rank, realName, name, score } = player;
@@ -352,40 +356,93 @@ readData.onclick = async () => {
     readData.disabled = !state;
   }
 };
-const countPair = player => [player.usedPlays, player.playLimit].map(count => String(count).padStart(2, '0')).join('／');
+const countPair = (player, limit = player.playLimit) => [player.usedPlays, limit].map(count => String(count).padStart(2, '0')).join('／');
+const availablePlays = player => Math.max(0, player.playLimit - player.usedPlays - (player.reservedPlays ?? 0));
 
 function addEditableCell(row, player, field) {
   const cell = row.insertCell();
   const trigger = document.createElement('button');
-  const adding = field === 'plays';
-  const label = player.name + (adding ? '的遊玩次數' : '的備註');
+  const plays = field === 'plays';
+  const label = player.name + (plays ? '的遊玩次數' : '的備註');
   trigger.type = 'button';
-  trigger.className = adding ? 'cell-value play-count-value' : 'cell-value';
+  trigger.className = plays ? 'cell-value play-count-value' : 'cell-value';
   function updateTrigger() {
-    trigger.textContent = adding ? countPair(player) : player.note || '—';
-    trigger.title = adding ? '已用／上限 ' + trigger.textContent : trigger.textContent;
-    trigger.setAttribute('aria-label', adding ? '加值' + label + '，已用／上限 ' + trigger.textContent : '編輯' + label);
+    trigger.textContent = plays ? countPair(player) : player.note || '—';
+    trigger.title = plays ? '已用／上限 ' + trigger.textContent + '，點一下可加值或扣回' : trigger.textContent;
+    trigger.setAttribute('aria-label', plays ? '調整' + label + '，' + trigger.title : '編輯' + label);
   }
   updateTrigger();
   trigger.setAttribute('aria-haspopup', 'dialog');
   trigger.onclick = () => {
     if (editing) return;
     editing = { player, trigger, field, updateTrigger };
-    $('edit-error').textContent = '';
-    editNote.hidden = editNote.disabled = adding;
-    editPlaysField.hidden = editPlays.disabled = !adding;
+    editNote.hidden = editNote.disabled = plays;
+    editPlays.disabled = !plays;
     editNote.value = player.note || '';
     editNote.setAttribute('aria-label', label);
     editPlays.value = '1';
-    $('edit-caption').textContent = adding ? label + ' ' + countPair(player) : label;
-    $('edit-save').textContent = adding ? '加值' : '儲存';
+    showEditor();
     editorDialog.showModal();
     positionEditor();
     readData.disabled = previousPage.disabled = nextPage.disabled = true;
-    (adding ? editPlays : editNote).focus({ preventScroll: true });
+    (plays ? editPlays : editNote).focus({ preventScroll: true });
   };
   cell.append(trigger);
 }
+
+function showEditor() {
+  const { player, field } = editing;
+  const plays = field === 'plays';
+  editing.deduction = undefined;
+  editError.textContent = '';
+  $('deduct-preview').hidden = true;
+  editPlaysField.hidden = deduct.hidden = !plays;
+  $('edit-caption').textContent = player.name + (plays ? '的遊玩次數 ' + countPair(player) : '的備註');
+  editSave.textContent = plays ? '加值' : '儲存';
+  editCancel.textContent = '取消';
+  if (!plays) return;
+  const available = availablePlays(player);
+  deduct.disabled = !available;
+  $('plays-available').textContent = `已用 ${player.usedPlays} 局，` +
+    (player.reservedPlays ? `另有 ${player.reservedPlays} 局正在開局，` : '') +
+    (available ? `最多可扣回 ${available} 局。` : '目前沒有可扣回的局數。');
+}
+
+function validAmount() {
+  const amount = editPlays.valueAsNumber;
+  if (Number.isSafeInteger(amount) && amount > 0) return amount;
+  editError.textContent = '請輸入至少 1 局，局數不能有小數。';
+  editPlays.focus();
+}
+
+editPlays.oninput = () => { editError.textContent = ''; };
+editPlays.onkeydown = event => {
+  if (event.key !== 'Enter' || event.isComposing) return;
+  event.preventDefault();
+  editError.textContent = deduct.disabled ? '請按「加值」增加局數。' : '請選擇「加值」或「扣回」。';
+};
+deduct.onclick = () => {
+  const amount = validAmount();
+  if (!amount) return;
+  const { player } = editing;
+  const available = availablePlays(player);
+  if (amount > available) {
+    editError.textContent = `最多只能扣回 ${available} 局，請改一下局數。`;
+    editPlays.focus();
+    return;
+  }
+  editing.deduction = amount;
+  editError.textContent = '';
+  editPlaysField.hidden = deduct.hidden = true;
+  $('edit-caption').textContent = `要從「${player.name}」扣回 ${amount} 局嗎？`;
+  $('deduct-pair').textContent = `${countPair(player)} → ${countPair(player, player.playLimit - amount)}`;
+  $('deduct-remaining').textContent = amount === available
+    ? '扣回後要再加值，才能開新的一局。' : `扣回後還能再玩 ${available - amount} 局。`;
+  $('deduct-preview').hidden = false;
+  editSave.textContent = '確認扣回';
+  editCancel.textContent = '返回修改';
+  editCancel.focus();
+};
 
 function positionEditor() {
   if (!editing || !editorDialog.open) return;
@@ -408,18 +465,19 @@ globalThis.visualViewport?.addEventListener('resize', positionEditor);
 globalThis.visualViewport?.addEventListener('scroll', positionEditor);
 editorDialog.oncancel = event => {
   event.preventDefault();
-  if (!$('edit-cancel').disabled) closeCell();
+  if (!editCancel.disabled) closeCell();
 };
 
 function setEditorBusy(saving) {
-  $('edit-save').disabled = $('edit-cancel').disabled = editNote.readOnly = editPlays.readOnly = saving;
+  editSave.disabled = editCancel.disabled = editNote.readOnly = editPlays.readOnly = saving;
+  deduct.disabled = saving || !editing || !availablePlays(editing.player);
 }
 
 function closeCell(restoreFocus = true) {
   const { trigger, updateTrigger } = editing;
   editorDialog.close();
   editing = undefined;
-  editNote.value = $('edit-error').textContent = '';
+  editNote.value = editError.textContent = '';
   setEditorBusy(false);
   updateTrigger();
   readData.disabled = !state || readingData;
@@ -428,24 +486,40 @@ function closeCell(restoreFocus = true) {
   if (restoreFocus) { fitDataPages(); trigger.focus({preventScroll:true}); }
 }
 
-$('edit-cancel').onclick = () => closeCell();
+editCancel.onclick = () => {
+  if (!editing.deduction) return closeCell();
+  showEditor();
+  editPlays.focus();
+};
 editor.onkeydown = event => {
-  if (!event.isComposing && event.key === 'Escape' && !$('edit-save').disabled) {
+  if (!event.isComposing && event.key === 'Escape' && !editSave.disabled) {
     event.preventDefault();
     closeCell();
   }
 };
 editor.onsubmit = async event => {
   event.preventDefault();
-  if (!editing || $('edit-save').disabled) return;
+  if (!editing || editSave.disabled) return;
+  if (editing.needsRefresh) {
+    closeCell(false);
+    readData.focus();
+    readData.click();
+    return;
+  }
   const draft = editing;
-  const { player, field } = draft;
-  const adding = field === 'plays';
+  const { player, field, deduction } = draft;
+  const plays = field === 'plays';
   const note = editNote.value.trim();
-  if (!adding && note === (player.note || '')) { closeCell(); return; }
-  const change = adding ? { action: 'add-plays', expectedLimit: player.playLimit, amount: editPlays.valueAsNumber }
-    : { revision: player.revision, note };
-  $('edit-error').textContent = '';
+  if (!plays && note === (player.note || '')) { closeCell(); return; }
+  let change = { revision: player.revision, note };
+  if (plays) {
+    const amount = deduction ?? validAmount();
+    if (!amount) return;
+    change = { action: deduction ? 'deduct-plays' : 'add-plays', amount, expectedLimit: player.playLimit,
+      expectedRevision: player.playRevision, ...(deduction && { confirmed: true, expectedUsed: player.usedPlays,
+        expectedReserved: player.reservedPlays }) };
+  }
+  editError.textContent = '';
   setEditorBusy(true);
   try {
     const response = await fetch('/api/admin/player', { method: 'POST',
@@ -453,18 +527,33 @@ editor.onsubmit = async event => {
       body: JSON.stringify({ playerId: player.playerId, ...change }), signal: AbortSignal.timeout(8000) });
     if (response.status === 403) { showUnavailable('請重新登入後再編輯。'); return; }
     const result = await response.json();
-    if (!response.ok) throw Error(result.error || '無法儲存，請再試一次。');
     if (editing !== draft) return;
-    if (adding) {
-      player.usedPlays = result.usedPlays;
-      player.playLimit = result.playLimit;
+    if (!response.ok) {
+      draft.needsRefresh = plays && response.status === 409;
+      throw Error(result.error || '無法儲存，請再試一次。');
+    }
+    if (plays) {
+      Object.assign(player, result);
     } else {
       player.note = note;
       player.revision++;
     }
     closeCell();
   } catch (err) {
-    if (editing === draft) $('edit-error').textContent = err.message;
+    if (editing !== draft) return;
+    const disconnected = err instanceof TypeError || err.name === 'TimeoutError';
+    if (draft.needsRefresh || (plays && disconnected)) {
+      draft.needsRefresh = true;
+      draft.deduction = undefined;
+      $('deduct-preview').hidden = editPlaysField.hidden = deduct.hidden = true;
+      $('edit-caption').textContent = player.name + '的遊玩次數';
+      editCancel.textContent = '關閉';
+      editSave.textContent = '重新查閱';
+    } else if (deduction) {
+      showEditor();
+    }
+    editError.textContent = disconnected
+      ? '連線中斷，請重新查閱玩家資料，確認剛才的變更是否已儲存。' : err.message;
   } finally {
     if (editing === draft) setEditorBusy(false);
   }

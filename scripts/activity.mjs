@@ -99,7 +99,22 @@ export function createActivity(now = Date.now, control = {}, hashPassword = (val
 
   const directory = playerDirectory(players, contactStorage, () => { gameChanged = true; });
 
+  function reservedCounts() {
+    const counts = new Map();
+    const time = now();
+    for (const run of runs.values()) {
+      if (run.quota === 'reserved' && run.expires > time)
+        counts.set(run.phone, (counts.get(run.phone) ?? 0) + 1);
+    }
+    return counts;
+  }
+
+  function adminQuota(player, reserved) {
+    return { ...quotaView(player), reservedPlays: reserved.get(player.phone) ?? 0, playRevision: player.playRevision ?? 0 };
+  }
+
   function databaseView() {
+    const reserved = reservedCounts();
     const assigned = [...players.values()].reduce((sum, p) => sum + (p.playCount || 0), 0);
     const rows = ranked().concat([...players.values()].filter(player => player.pendingFirstScore)
       .map(({ phone, name, score }) => ({ phone, label: name, score, rank: null })));
@@ -110,21 +125,33 @@ export function createActivity(now = Date.now, control = {}, hashPassword = (val
       players: rows.map(({ label, rank, score, phone: id }) => {
         const player = players.get(id);
         return { playerId: id, name: label, rank, score, playCount: player.playCount || 0, ...directory.details(player),
-          ...(enforcePlayLimits && quotaView(player)) };
+          ...(enforcePlayLimits && adminQuota(player, reserved)) };
       }),
     };
   }
 
-  function addPlays({ playerId, expectedLimit, amount }) {
+  function adjustPlays({ playerId, action, expectedLimit, expectedUsed, expectedReserved, expectedRevision, amount, confirmed }) {
     const player = players.get(playerId);
     if (!player) return [404, { error: '找不到這位玩家。' }];
-    const limit = playLimit(player);
-    if (!Number.isSafeInteger(amount) || amount < 1 || !Number.isSafeInteger(limit + amount))
-      return [400, { error: '請輸入要新增的正整數局數。' }];
-    if (expectedLimit !== limit) return [409, { error: '上限已更新，請重新查閱玩家資料後再加值。' }];
-    player.playLimit = limit + amount;
+    const deduct = action === 'deduct-plays';
+    if (!Number.isSafeInteger(amount) || amount < 1) return [400, { error: '請輸入至少 1 局，局數不能有小數。' }];
+    if (deduct && confirmed !== true) return [400, { error: '請先確認要扣回的局數。' }];
+    const reserved = reservedCounts();
+    const quota = adminQuota(player, reserved);
+    const { usedPlays: used, playLimit: limit, playRevision, reservedPlays } = quota;
+    if (expectedLimit !== limit || (deduct && expectedUsed !== used) ||
+        ((deduct || expectedRevision !== undefined) && expectedRevision !== playRevision))
+      return [409, { error: '遊玩次數已變動。請重新查閱玩家資料，再核對一次。' }];
+    const next = deduct ? limit - amount : limit + amount;
+    if (!Number.isSafeInteger(next)) return [400, { error: '局數太多了，請確認輸入的數字。' }];
+    if (deduct && expectedReserved !== reservedPlays)
+      return [409, { error: '玩家的開局狀態已改變，請重新查閱可扣回的局數。' }];
+    if (deduct && next < used + reservedPlays)
+      return [409, { error: '已用或正在開局的次數不能扣回。' }];
+    player.playLimit = next;
+    player.playRevision = playRevision + 1;
     gameChanged = true;
-    return [200, quotaView(player)];
+    return [200, adminQuota(player, reserved)];
   }
 
   function reservePlay(player, id) {
@@ -133,7 +160,7 @@ export function createActivity(now = Date.now, control = {}, hashPassword = (val
       if (existing.phone !== player.phone || existing.quota !== 'reserved')
         return [409, { error: '這一局已使用，請重新開始。' }];
     } else {
-      const reserved = [...runs.values()].filter(run => run.phone === player.phone && run.quota === 'reserved').length;
+      const reserved = reservedCounts().get(player.phone) ?? 0;
       if (usedPlays(player) + reserved >= playLimit(player)) return [409, { error: playLimitReminder }];
       runs.set(id, { phone: player.phone, deviceQueue: true, quota: 'reserved', expires: now() + activeMs });
       gameChanged = true;
@@ -153,7 +180,7 @@ export function createActivity(now = Date.now, control = {}, hashPassword = (val
     if (path === '/api/admin/check-phone') return [404, { error: '找不到此功能' }];
     if (path === '/api/admin/player') {
       if (method !== 'POST') return [405, { error:'不支援的操作' }];
-      return enforcePlayLimits && data.action === 'add-plays' ? addPlays(data) : directory.edit(data);
+      return enforcePlayLimits && ['add-plays', 'deduct-plays'].includes(data.action) ? adjustPlays(data) : directory.edit(data);
     }
     const active = activeCount();
     const status = () => ({ session, closing });

@@ -101,7 +101,7 @@ export async function checkPlayerField(field, value, signal) {
 export async function registerPlayer(data, options) {
   if (data.realName !== undefined) data = { ...data, profileVersion: 2, profileId: 'guest-' + crypto.randomUUID() };
   if (playLimits) {
-    if (!online()) throw Error('連上網路後才能登記或查詢玩家。');
+    if (!online()) throw Error('現在連不上網路，請連線後再輸入暱稱。');
     const result = await activityRequest('register', data, options);
     acceptBoard(result.rankings);
     return result;
@@ -145,7 +145,7 @@ export async function registerPlayer(data, options) {
 }
 export async function openRun(player) {
   if (playLimits) {
-    if (!online()) throw Error('連上網路後才能確認次數並開局。');
+    if (!online()) throw Error('現在連不上網路，請連線後再按「開始遊戲」。');
     if (!pendingStart || pendingStart.session !== session || pendingStart.name !== player.name)
       pendingStart = { session, name: player.name, id: crypto.randomUUID() };
     try {

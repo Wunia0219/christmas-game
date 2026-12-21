@@ -55,12 +55,12 @@
       <button type="button" id="recent-retry" hidden>重新連線</button>
     </details>
     <section class="admin-panel admin-data" hidden aria-labelledby="data-title">
-      <div class="admin-data-heading"><h2 id="data-title">資料庫</h2><button id="read-data" disabled>查閱玩家資料</button></div>
+      <div class="admin-data-heading"><h2 id="data-title">玩家與成績</h2><button id="read-data" disabled>查閱玩家資料</button></div>
       <div class="admin-data-tools">
         <p id="data-status" role="status"></p>
         <div id="data-search" hidden>
           <label for="real-name-search">搜尋真實姓名</label>
-          <input id="real-name-search" type="search" autocomplete="off" placeholder="輸入姓名中的任意字" />
+          <input id="real-name-search" type="search" autocomplete="off" placeholder="輸入姓名中的幾個字" />
         </div>
         <p id="layout-grid-legend" hidden>欄距格線，每小格 8px，間隔由左至右編為 1～5。</p>
       </div>
@@ -81,12 +81,24 @@
       </nav>
     </section>
     <dialog id="editor-home" aria-labelledby="edit-caption">
-      <form id="player-editor">
+      <form id="player-editor" novalidate>
         <h2 id="edit-caption"></h2>
         <textarea id="edit-note" maxlength="200" rows="2"></textarea>
-        <label id="edit-plays-field" hidden>新增局數 <input id="edit-plays" type="number" min="1" step="1" required disabled /></label>
+        <div id="edit-plays-field" hidden>
+          <p id="plays-available"></p>
+          <label>調整局數 <input id="edit-plays" type="number" inputmode="numeric" min="1" step="1" required disabled /></label>
+        </div>
+        <div id="deduct-preview" hidden aria-live="polite">
+          <p id="deduct-pair"></p>
+          <p id="deduct-remaining"></p>
+          <p>已用局數、分數和排名都不會變。</p>
+        </div>
         <p id="edit-error" role="alert"></p>
-        <div class="activity-actions"><button id="edit-save" type="submit">儲存</button><button type="button" id="edit-cancel">取消</button></div>
+        <div class="activity-actions">
+          <button type="button" id="edit-deduct" hidden>扣回</button>
+          <button type="button" id="edit-cancel">取消</button>
+          <button id="edit-save" type="submit">儲存</button>
+        </div>
       </form>
     </dialog>
     <dialog id="confirm" aria-labelledby="warning">
