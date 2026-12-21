@@ -20,7 +20,13 @@ function fixture(game) {
   const counts = () => { const { usedPlays, playLimit, playCount } = player(); return [usedPlays, playLimit, playCount]; };
   const topUp = (expectedLimit, amount) => call('admin/player', { playerId: player().playerId, action: 'add-plays', expectedLimit, amount });
   const start = (startId = randomUUID()) => call('start', { loginName, bindingId, startId });
-  return { call, counts, topUp, start, advance: ms => { now += ms; } };
+  const correction = amount => {
+    const { playerId, playLimit, usedPlays, reservedPlays, playRevision } = player();
+    return { playerId, action: 'deduct-plays', amount, confirmed: true, expectedLimit: playLimit,
+      expectedUsed: usedPlays, expectedReserved: reservedPlays, expectedRevision: playRevision };
+  };
+  const deduct = amount => call('admin/player', correction(amount));
+  return { call, counts, topUp, start, correction, deduct, advance: ms => { now += ms; } };
 }
 
 test('legacy counts initialize the limit and teachers add plays without changing scores', () => {
@@ -30,9 +36,56 @@ test('legacy counts initialize the limit and teachers add plays without changing
   assert.deepEqual(start(), [409, { error: playLimitReminder }]);
   assert.equal(topUp(15, 0)[0], 400);
   assert.equal(topUp(15, 1.5)[0], 400);
-  assert.deepEqual(topUp(15, 2), [200, { usedPlays: 15, playLimit: 17 }]);
+  assert.deepEqual(topUp(15, 2), [200, { usedPlays: 15, playLimit: 17, reservedPlays: 0, playRevision: 1 }]);
   assert.equal(topUp(15, 2)[0], 409);
   assert.deepEqual(call('board')[1], { rankings: [{ label: loginName, score: 49440, rank: 1, current: false }], totalPlays: 15 });
+});
+
+test('corrections require confirmation and only lower the unused limit, preserving scores and rankings', () => {
+  const { call, counts, topUp, start, correction, deduct } = fixture({ playCountsVersion: 1, plays: 18,
+    players: [['a', { phone: 'a', name: loginName, score: 900, playCount: 15, playLimit: 20 }],
+      ['b', { phone: 'b', name: '同分玩家', score: 900, playCount: 3 }]] });
+  const before = call('board')[1];
+  const request = correction(3);
+  assert.equal(call('admin/player', { ...request, confirmed: false })[0], 400);
+  for (const amount of [0, -1, 1.5, '2', null, Number.MAX_SAFE_INTEGER + 1]) assert.equal(deduct(amount)[0], 400);
+  assert.equal(deduct(6)[0], 409);
+  assert.deepEqual(counts(), [15, 20, 15]);
+  assert.equal(deduct(3)[0], 200);
+  assert.deepEqual(counts(), [15, 17, 15]);
+  assert.equal(call('admin/player', request)[0], 409);
+  assert.equal(topUp(17, 3)[0], 200);
+  assert.equal(call('admin/player', request)[0], 409);
+  assert.equal(deduct(5)[0], 200);
+  assert.deepEqual(counts(), [15, 15, 15]);
+  assert.equal(start()[0], 409);
+  assert.deepEqual(call('board')[1], before);
+});
+
+test('corrections respect reserved, expired and newly launched plays and leave the receipt intact', () => {
+  const { call, counts, topUp, start, correction, deduct, advance } = fixture();
+  call('register', { loginName, realName: '測試姓名' });
+  topUp(0, 4);
+  const all = correction(4);
+  start();
+  assert.equal(call('admin/player', all)[0], 409);
+  assert.equal(call('admin/player', { ...all, amount: 1 })[0], 409);
+  assert.equal(deduct(4)[0], 409);
+  assert.equal(call('admin/data')[1].players[0].reservedPlays, 1);
+  advance(90_001);
+  assert.equal(deduct(4)[0], 200);
+  topUp(0, 4);
+  const { id } = start()[1];
+  assert.equal(deduct(1)[0], 200);
+  const stale = correction(1);
+  assert.equal(call('launch', { id })[0], 200);
+  assert.equal(call('admin/player', stale)[0], 409);
+  const finish = () => call('settle-device', { id, bindingId, score: 120 });
+  const result = finish();
+  assert.equal(deduct(2)[0], 200);
+  assert.deepEqual(finish(), result);
+  assert.deepEqual(counts(), [1, 1, 1]);
+  assert.equal(call('board')[1].rankings[0].score, 120);
 });
 
 test('new players can register for top-up and a reserved play is charged only once on first launch', () => {
@@ -109,6 +162,20 @@ test('the Worker authorizes staff top-ups and serializes competing starts for th
   const start = () => request('start', { loginName, bindingId: status.bindingId, startId: randomUUID() });
   const starts = await Promise.all([start(), start()]);
   assert.deepEqual(starts.map(r => r.status).sort(), [201, 409]);
+  const reserved = await starts.find(r => r.status === 201).json();
+  const revoke = { ...grant, action: 'deduct-plays', expectedLimit: 1, expectedUsed: 0, expectedReserved: 0, expectedRevision: 1, confirmed: true };
+  assert.equal((await request('admin/player', revoke)).status, 403);
+  assert.equal((await request('admin/player', revoke, 'staff')).status, 409);
+  await request('leave', { id: reserved.id });
+  const deduct = role => request('admin/player', revoke, role);
+  const edits = await Promise.all([deduct('staff'), deduct('owner')]);
+  assert.deepEqual(edits.map(r => r.status).sort(), [200, 409]);
+  assert.equal((await start()).status, 409);
+  await request('admin/player', { ...grant, expectedRevision: 2 }, 'staff');
+  revoke.expectedRevision = 3;
+  const race = await Promise.all([deduct('staff'), start()]);
+  assert.equal(race.filter(r => r.ok).length, 1);
+  assert.equal(race.filter(r => r.status === 409).length, 1);
 });
 
 test('an expired first countdown holds the ball until launch is authorized', () => {

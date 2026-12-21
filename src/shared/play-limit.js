@@ -1,1 +1,1 @@
-export const playLimitReminder = '目前沒有可用的遊玩次數，請找老師加值。';
+export const playLimitReminder = '請先找老師加值，再按「開始遊戲」。';

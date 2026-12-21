@@ -524,4 +524,5 @@
   .leaderboard-scroll { block-size: auto; contain: none; }
 }
 
+.lobby-entry #activity-error { margin-top: 8px; line-height: 1.5; color: var(--lobby-gold); }
 .lobby-entry #activity-error:empty { display: none; }

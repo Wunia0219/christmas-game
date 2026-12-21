@@ -43,8 +43,8 @@ function watchField(input, field, hintId) {
     async check({ value }, signal) {
       const { matched, offline } = await checkPlayerField(field, value, signal);
       if (matched) return field === 'nickname'
-        ? { message: '找到這個暱稱了，可以繼續。' }
-        : { message: '有其他玩家和你同名。姓名沒打錯就可以繼續。', sameName: true };
+        ? { message: '找到這個暱稱了！請確認是你自己的暱稱。' }
+        : { message: '有人和你同名。確認姓名沒打錯，就可以繼續。', sameName: true };
       return offline ? { message: '目前離線，只能核對這台電腦上的資料。' } : {};
     },
     show,
@@ -198,7 +198,7 @@ name.form.addEventListener('submit', async event => {
       award.readOnly = false;
       cancel.textContent = '上一步';
       nameTitle.textContent = '確認新暱稱';
-      setLoginHint(result.offline ? '這台電腦找不到這個暱稱。新暱稱登記後就不能改了。' : '找不到這個暱稱。新暱稱登記後就不能改了。');
+      setLoginHint((result.offline ? '這台電腦找不到這個暱稱。' : '這是新暱稱。') + '登記後就不能改了，請再看一次有沒有打錯。');
       submit.textContent = Object.hasOwn(result, 'playLimit') ? '完成登記' : onPlayerConfirmed ? '開始遊戲' : '完成';
       award.focus({ preventScroll: true });
       return;

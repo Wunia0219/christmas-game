@@ -208,10 +208,17 @@
 #player-editor { display: grid; gap: 8px; }
 #player-editor h2 { margin: 0; font-size: 1rem; overflow-wrap: anywhere; }
 #player-editor textarea { width: 100%; min-width: 0; resize: none; padding: 8px; font: inherit; }
-#edit-plays { width: 6ch; margin-inline-start: .5em; padding: 6px; font: inherit; font-variant-numeric: tabular-nums; }
+#edit-plays-field, #deduct-preview { display: grid; gap: 8px; }
+#edit-plays { width: 8ch; margin-inline-start: .5em; padding: 6px; font: inherit; font-variant-numeric: tabular-nums; }
+#plays-available, #deduct-preview { font-size: .925rem; color: #e4d3b2; }
+#deduct-pair { font-weight: bold; font-size: 1.1rem; color: #fff0d2; font-variant-numeric: tabular-nums; }
 #player-editor p { margin: 0; }
 #player-editor .activity-actions { margin: 0; gap: 8px; justify-content: flex-end; }
 #player-editor .activity-actions button { min-height: 38px; padding: 5px 14px; }
+#edit-cancel { background: transparent; color: inherit; }
+#edit-deduct { margin-right: auto; color: #ffc5b6; background: transparent; border-color: currentColor; }
+#edit-deduct:disabled { cursor: not-allowed; }
+#deduct-preview:not([hidden]) ~ .activity-actions #edit-save { background: #ffc5b6; border-color: #ffc5b6; }
 #edit-error { color: #ffc5b6; }
 @media (max-height: 30rem) {
   .activity-admin { padding: 4px; }

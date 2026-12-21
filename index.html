@@ -101,13 +101,13 @@
           </div>
         </section>
       </main>
-      <footer class="lobby-version" lang="en">ver 1.0.6</footer>
+      <footer class="lobby-version" lang="en">ver 1.0.7</footer>
       <dialog class="lobby-login-dialog" id="player-dialog" aria-labelledby="player-dialog-title">
         <form method="dialog" class="lobby-login-form">
           <h2 id="player-dialog-title">
             <label id="name-step-title" for="player-name">輸入暱稱</label>
           </h2>
-          <p id="login-hint" role="status">玩過的話，輸入原本的暱稱。第一次玩可取最多 8 字的新暱稱。</p>
+          <p id="login-hint" role="status">玩過了嗎？請輸入原本的暱稱。第一次玩就幫自己取個暱稱，最多 8 個字。</p>
           <div class="lobby-name-step">
             <input id="player-name" type="text" autocomplete="off" enterkeyhint="next" maxlength="160"
               aria-describedby="login-hint nickname-feedback" required autofocus />
@@ -116,7 +116,7 @@
           <div class="lobby-name-step" id="award-step" hidden>
             <label for="award-name">真實姓名</label>
             <input id="award-name" maxlength="64" required disabled autocomplete="off" aria-describedby="award-hint award-feedback" />
-            <p id="award-hint">領獎時會用到你的姓名。排行榜上只會顯示暱稱。</p>
+            <p id="award-hint">老師會用姓名核對領獎資料，排行榜只會顯示暱稱。</p>
             <p id="award-feedback" class="field-feedback" role="status" hidden></p>
           </div>
           <div class="lobby-login-actions">
@@ -172,7 +172,7 @@
             <div class="launch-countdown" id="launch-countdown" aria-hidden="true" hidden>
               <canvas id="countdown-pixels" width="7" height="9"></canvas>
             </div>
-            <p class="launch-status" id="launch-status" role="status" hidden>等網路恢復，就能確認次數並發球。</p>
+            <p class="launch-status" id="launch-status" role="status" hidden>網路暫時斷了，重新連上後會自動發球。</p>
             <div class="overlay" id="overlay">
               <div class="overlay-content">
                 <h2 id="message"></h2>
