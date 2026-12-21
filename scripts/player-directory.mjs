@@ -44,7 +44,7 @@ export function playerDirectory(players, codec, changed) {
     p.contactRevision=(p.contactRevision || 0)+1;
     changed(); return [200,{}];
   }
-  function register(data, {start=false, offline=false, preview=false, score=0}={}) {
+  function register(data, {start=false, offline=false, preview=false, score=0, pendingFirstScore=false}={}) {
     const legacyReceipt = offline && data.loginName === undefined && isPhone(data.phone);
     const nickname = legacyReceipt ? data.name : data.loginName;
     if ((!legacyReceipt && data.phone !== undefined) || typeof nickname !== 'string' || !nickname.trim() || nickname.length > 160)
@@ -75,7 +75,7 @@ export function playerDirectory(players, codec, changed) {
     }
     if (preview) return [200,{name,pending:true}];
     const id = ticket || randomUUID();
-    const player = { phone: id, name, score: 0 };
+    const player = { phone: id, name, score: 0, ...(pendingFirstScore && { pendingFirstScore }) };
     if (real) player.awardName = seal(real, 'award:' + id);
     players.set(id, player);
     changed();

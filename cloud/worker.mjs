@@ -93,7 +93,7 @@ export async function activityResponse(request, env, store = firestore(env), ver
     if (includeGame && !fullRead) ({ state, version, game } = await store.read(true));
     if (device && state.binding?.device === device) lastBoundDevice.set(scope, device);
     const activity = createActivity(Date.now, state, value => mac('password', value), {
-      game, environment: env.ACTIVITY_ENVIRONMENT, contactStorage,
+      game, environment: env.ACTIVITY_ENVIRONMENT, contactStorage, enforcePlayLimits: env.PLAY_LIMITS === 'enabled',
     });
     if (readingDatabase || path === '/api/check-player') return reply(...activity.handle(path, method, data, expected, device));
     const before = JSON.stringify(activity.snapshotControl());

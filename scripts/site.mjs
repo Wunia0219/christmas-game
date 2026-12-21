@@ -91,7 +91,7 @@ if (['build', 'production', 'cloud'].includes(mode)) {
   const port = Number(portArgument ?? 4276);
   activityDocument(environment);
   const recentListeners = new Set();
-  const activity = createActivity(undefined, undefined, undefined, { environment, onRecent: rows => {
+  const activity = createActivity(undefined, undefined, undefined, { environment, enforcePlayLimits: true, onRecent: rows => {
     for (const listener of recentListeners) listener(rows);
   } });
   const server = createServer(async (request, response) => {

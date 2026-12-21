@@ -23,6 +23,12 @@ export function addPlayerScore(player, score, players) {
   player.scoreOrder = lastOrder + 1;
 }
 
+export function playerStanding(rankings, label) {
+  const index = rankings.findIndex(row => row.label === label);
+  if (index < 0) return unrankedSettlement(rankings, label).current;
+  return { ...rankings[index], current: true, position: index + 1 };
+}
+
 export function unrankedSettlement(rankings, label = '') {
   const player = { label, score: 0, rank: null, position: rankings.length + 1 };
   return { previous: player, current: player, score: 0, rankings };

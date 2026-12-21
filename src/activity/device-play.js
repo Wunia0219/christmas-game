@@ -8,6 +8,7 @@ import { nicknameTaken, checkPlayerName, playerNameKey } from '../shared/player-
 import { awardRequired, cleanAwardName } from '../shared/award-name.js';
 
 let authorized = false, bindingId, accepting = false, reachable = true, running;
+let playLimits = false, pendingStart;
 let confirmed = [];
 let boardRevision = 0;
 const scopeOf = r => [r.session, r.bindingId, r.id].join(':');
@@ -20,8 +21,7 @@ function cache(name, identity) {
   return profile;
 }
 
-// 換人或離開大廳時，未得分的登記不能成為下一位玩家的登入資料。
-// 已得分的離線身分仍可由加密回執還原。
+// 保留待補送回執，換人時只清除暫存身分。
 export function discardDraft(player) {
   const identity = player?.identity;
   if (!identity?.profileId) return;
@@ -37,10 +37,12 @@ export function observeStatus(state) {
   if (state.bindingId !== bindingId) {
     nicknames.clear();
     setConfirmed([]);
+    pendingStart = undefined;
   }
   reachable = true;
   authorized = state.authorized;
   bindingId = state.bindingId;
+  playLimits = state.playLimits === true;
   accepting = Boolean(state.authorized && state.bindingId && !state.closing);
 }
 export function disconnected() { reachable = false; }
@@ -98,6 +100,12 @@ export async function checkPlayerField(field, value, signal) {
 }
 export async function registerPlayer(data, options) {
   if (data.realName !== undefined) data = { ...data, profileVersion: 2, profileId: 'guest-' + crypto.randomUUID() };
+  if (playLimits) {
+    if (!online()) throw Error('連上網路後才能登記或查詢玩家。');
+    const result = await activityRequest('register', data, options);
+    acceptBoard(result.rankings);
+    return result;
+  }
   const buffered = safeRecords();
   // 用待補送的場次辨認回來玩的玩家。
   for (const r of buffered) {
@@ -136,6 +144,20 @@ export async function registerPlayer(data, options) {
   return { ...cache(checked.name, data), offline: true };
 }
 export async function openRun(player) {
+  if (playLimits) {
+    if (!online()) throw Error('連上網路後才能確認次數並開局。');
+    if (!pendingStart || pendingStart.session !== session || pendingStart.name !== player.name)
+      pendingStart = { session, name: player.name, id: crypto.randomUUID() };
+    try {
+      const result = await activityRequest('start', { loginName: player.name, bindingId, startId: pendingStart.id });
+      pendingStart = undefined;
+      return { ...result, name: player.name, bindingId };
+    } catch (error) {
+      if (retryable(error)) disconnected();
+      else pendingStart = undefined;
+      throw error;
+    }
+  }
   const identity = player.identity || { loginName: player.name };
   const run = { name: player.name, bindingId };
   if (online() && !player.offline) {

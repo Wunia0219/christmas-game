@@ -75,6 +75,9 @@ test('offline tie order and isolated activity storage', () => {
   assert.deepEqual(result.rankings.map(r=>[r.label,r.rank]),[['甲',1],['乙',1]]);
   assert.equal(result.previous.score,60);
   assert.equal(project(result.rankings,{name:'乙',score:0}).current.position,2);
+  const first = project(board, {name:'新玩家',score:90});
+  assert.equal(first.previous.rank,null);
+  assert.equal(first.current.rank,2);
   const unranked = project(board, {name:'新玩家',score:0});
   assert.equal(unranked.current.rank,null);
   assert.equal(unranked.provisional,true);
