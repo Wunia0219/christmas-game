@@ -324,6 +324,34 @@
 
 .lobby-start:active { box-shadow: inset 0 3px #561f2a80, 0 2px #71472f, 0 5px #0b1521b3; }
 .lobby-start[aria-busy='true'], .lobby-player-trigger:disabled { cursor: wait; }
+.lobby-start[aria-busy='true'] { background: #633744; }
+
+/* 提示保留一行，避免開局重試時改變同列排行榜的高度與捲動位置。 */
+.lobby-entry #activity-error {
+  min-block-size: 1lh;
+  margin-top: 12px;
+  padding-inline: 6px;
+  border-radius: 5px;
+  font-size: clamp(1rem, 2.5dvh, 1.25rem);
+  font-weight: 800;
+  line-height: 1.8;
+  text-align: center;
+  color: var(--lobby-gold);
+}
+
+.lobby-entry #activity-error:not(:empty) {
+  background: #101d30;
+  box-shadow: inset 0 0 0 1px var(--lobby-brass);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .lobby-start[aria-busy='false'] + #activity-error:not(:empty) {
+    animation: highlight-reminder .8s ease-out;
+  }
+  @keyframes highlight-reminder {
+    from { box-shadow: inset 0 0 0 2px var(--lobby-gold), 0 0 14px #ffd68299; }
+  }
+}
 
 .lobby-leaderboard {
   --leaderboard-data-size: 24px;
@@ -491,6 +519,7 @@
   .lobby-slogans { gap: 0; margin-block: 0; }
   .lobby-title { margin-top: 2px; font-size: clamp(1.625rem, min(5vw, 7.7dvh), 3rem); }
   .lobby-start { min-height: 44px; margin-top: 8px; }
+  .lobby-entry #activity-error { font-size: clamp(.9375rem, 2.65vw, 1rem); }
   .lobby-leaderboard { padding: clamp(12px, 3dvh, 18px); }
   .leaderboard-first-score { font-size: clamp(40px, 10.5dvh, 60px); }
   .leaderboard-rank-column { width: 3rem; }
@@ -523,6 +552,3 @@
   .lobby-leaderboard { grid-template-rows: auto auto auto; }
   .leaderboard-scroll { block-size: auto; contain: none; }
 }
-
-.lobby-entry #activity-error { margin-top: 8px; line-height: 1.5; color: var(--lobby-gold); }
-.lobby-entry #activity-error:empty { display: none; }

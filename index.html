@@ -72,7 +72,7 @@
               aria-labelledby="player-label player-preview" aria-haspopup="dialog" aria-controls="player-dialog">
               <span class="lobby-player-preview player-placeholder" id="player-preview">輸入暱稱</span>
             </button>
-            <a class="lobby-start" id="enter-game" href="./game.html">開始遊戲</a>
+            <a class="lobby-start" id="enter-game" href="./game.html" aria-describedby="activity-error">開始遊戲</a>
             <p id="activity-error" role="alert"></p>
           </div>
         </section>
@@ -101,7 +101,7 @@
           </div>
         </section>
       </main>
-      <footer class="lobby-version" lang="en">ver 1.0.7</footer>
+      <footer class="lobby-version" lang="en">ver 1.0.8</footer>
       <dialog class="lobby-login-dialog" id="player-dialog" aria-labelledby="player-dialog-title">
         <form method="dialog" class="lobby-login-form">
           <h2 id="player-dialog-title">

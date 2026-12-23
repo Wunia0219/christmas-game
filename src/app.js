@@ -264,11 +264,11 @@ function closeEntryIntro() {
 }
 
 function setStartLoading(loading) {
-  enterGame.textContent = loading ? '載入中…' : startLabel;
+  enterGame.textContent = loading ? '確認場次中…' : startLabel;
   enterGame.setAttribute('aria-busy', String(loading));
   enterGame.setAttribute('aria-disabled', String(loading));
   editPlayer.disabled = loading;
-  lobbyAnnouncement.textContent = loading ? '遊戲載入中。' : '';
+  lobbyAnnouncement.textContent = loading ? '正在確認遊玩場次。' : '';
 }
 
 async function startGame(openingClick) {
@@ -280,12 +280,14 @@ async function startGame(openingClick) {
   }
 
   const playChime = prepareEntryChime();
-  activityError.textContent = '';
+  const previousError = activityError.textContent;
   starting = true;
   setStartLoading(true);
   let opened;
   try {
     opened = await openRun(player);
+    // 等待期間保留提示，成功後也不要清掉剛收到的送分警告。
+    if (activityError.textContent === previousError) activityError.textContent = '';
   } catch (error) {
     setStartLoading(false);
     activityError.textContent = error.message;

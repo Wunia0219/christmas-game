@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { activityResponse } from '../cloud/worker.mjs';
 import { createActivity } from '../scripts/activity.mjs';
+import { joinSession } from '../src/activity/client.js';
+import { observeStatus, openRun } from '../src/activity/device-play.js';
 import { Game } from '../src/game/game.js';
 import { playLimitReminder } from '../src/shared/play-limit.js';
 
@@ -39,6 +41,28 @@ test('legacy counts initialize the limit and teachers add plays without changing
   assert.deepEqual(topUp(15, 2), [200, { usedPlays: 15, playLimit: 17, reservedPlays: 0, playRevision: 1 }]);
   assert.equal(topUp(15, 2)[0], 409);
   assert.deepEqual(call('board')[1], { rankings: [{ label: loginName, score: 49440, rank: 1, current: false }], totalPlays: 15 });
+});
+
+test('the same lobby player can retry after a teacher top-up without signing in again', async t => {
+  const { call, counts, topUp } = fixture();
+  const [, player] = call('register', { loginName, realName: '測試姓名' });
+  joinSession(session);
+  observeStatus({ authorized: true, bindingId, playLimits: true });
+  t.after(() => { observeStatus({ authorized: false }); joinSession(undefined); });
+  t.mock.method(globalThis, 'fetch', async (url, request) => {
+    const [status, result] = call(url.slice('/api/'.length), JSON.parse(request.body));
+    return Response.json(result, { status });
+  });
+
+  for (let attempt = 0; attempt < 2; attempt++) {
+    await assert.rejects(openRun(player), { status: 409, message: playLimitReminder });
+    assert.deepEqual(counts(), [0, 0, 0]);
+  }
+  assert.equal(topUp(0, 1)[0], 200);
+  const { id } = await openRun(player);
+  assert.deepEqual(counts(), [0, 1, 0]);
+  assert.equal(call('launch', { id })[0], 200);
+  assert.deepEqual(counts(), [1, 1, 0]);
 });
 
 test('corrections require confirmation and only lower the unused limit, preserving scores and rankings', () => {
